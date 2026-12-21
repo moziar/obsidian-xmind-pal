@@ -229,10 +229,14 @@ function createThumbnailRefresh(
 	let spinningBtn: HTMLElement | null = null;
 	const run = debounce(async () => {
 		try {
-			// The code block may have been unloaded while the debounce was
-			// pending — don't resurrect a dead DOM subtree.
+			// Guard 1: unloaded while the debounce window is still pending.
 			if (!viewerEl.isConnected) return;
 			const freshData = await plugin.readXmindFile(file, true);
+			// Guard 2: unloaded while the disk read was in flight — don't
+			// invalidate the cache or register a cleanup that child.onunload
+			// has already cleared, which would otherwise leave renderThumbnail's
+			// slow-path drawWhenReady polling forever (and leak the blob URL).
+			if (!viewerEl.isConnected) return;
 			plugin.invalidateThumbnail(file.path);
 			setCleanup(() => renderThumbnail(viewerEl, file, freshData, plugin, {
 				viewerHeight: plugin.settings.viewerHeight,
