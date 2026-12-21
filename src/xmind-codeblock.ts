@@ -227,7 +227,32 @@ function createThumbnailRefresh(
 	setCleanup: (makeCleanup: () => (() => void)) => void
 ): (btn: HTMLElement) => void {
 	let spinningBtn: HTMLElement | null = null;
+	// Tracks how many "refresh units" are still pending or executing —
+	// used to keep the button spinning across multiple runs.
+	//
+	// Obsidian's debounce (default resetTimer=false) does NOT reset the
+	// timer on each call: clicks within a single 500ms window collapse
+	// into one execution, but a click that arrives AFTER a previous timer
+	// has fired schedules a fresh 500ms timer. We need to count BOTH
+	// cases correctly:
+	//   - N clicks collapsing to 1 run → counter should drain to 0 after
+	//     that one run, not leave it at N-1 forever.
+	//   - Click while a run is still awaiting disk I/O → a second run
+	//     is genuinely pending, so the counter must still be > 0 after
+	//     the first run's finally.
+	//
+	// Fix: each click bumps the counter; when the debounced callback
+	// actually fires we snap the counter to 1 (this run is consuming
+	// all clicks that collapsed into it); finally decrements by 1 and
+	// only removes the class when the counter reaches 0 again. A click
+	// arriving between "counter snapped to 1" and "finally decrements"
+	// bumps it back above 0 — exactly what we want for multi-run gaps.
+	let refreshUnits = 0;
+
 	const run = debounce(async () => {
+		// This callback is about to execute; collapse any clicks that
+		// piled up before the timer fired into this single run.
+		refreshUnits = 1;
 		try {
 			// Guard 1: unloaded while the debounce window is still pending.
 			if (!viewerEl.isConnected) return;
@@ -252,11 +277,15 @@ function createThumbnailRefresh(
 			console.error('xmind-pal: thumbnail refresh failed', e);
 			new Notice(t('error.refreshFailed', { message: e instanceof Error ? e.message : String(e) }));
 		} finally {
-			spinningBtn?.removeClass('xmind-viewer-refreshing');
+			refreshUnits = Math.max(0, refreshUnits - 1);
+			if (refreshUnits === 0) {
+				spinningBtn?.removeClass('xmind-viewer-refreshing');
+			}
 		}
 	}, 500);
 
 	return (btn: HTMLElement) => {
+		refreshUnits += 1;
 		spinningBtn = btn;
 		btn.addClass('xmind-viewer-refreshing');
 		run();
