@@ -10,20 +10,35 @@ export function registerXMindCodeBlock(plugin: XMindViewerPlugin): void {
 
 		const child = new MarkdownRenderChild(container);
 		let cleanup: (() => void) | undefined;
+		let unregister: (() => void) | undefined;
+		// Monotonic token bumped on every re-render and on unload, so an
+		// in-flight stale render can't paint into DOM that a newer render
+		// (or unload) already replaced.
+		let renderSeq = 0;
+
+		const render = (): Promise<void> => {
+			const seq = ++renderSeq;
+			container.empty();
+			return processXMindBlock(plugin, source, container, ctx, (makeCleanup) => {
+				cleanup?.();
+				cleanup = makeCleanup();
+			}, () => seq !== renderSeq).catch((e) => {
+				if (seq !== renderSeq) return;
+				showError(container, t('error.renderFailed', { message: e instanceof Error ? e.message : String(e) }));
+			});
+		};
+
 		child.onunload = () => {
+			renderSeq++;
 			cleanup?.();
 			cleanup = undefined;
+			unregister?.();
 		};
 		ctx.addChild(child);
 
-		try {
-			await processXMindBlock(plugin, source, container, ctx, (makeCleanup) => {
-				cleanup?.();
-				cleanup = makeCleanup();
-			});
-		} catch (e) {
-			showError(container, t('error.renderFailed', { message: e instanceof Error ? e.message : String(e) }));
-		}
+		unregister = plugin.registerViewerRerender(() => void render());
+
+		await render();
 	});
 }
 
@@ -32,7 +47,8 @@ export async function processXMindBlock(
 	source: string,
 	container: HTMLElement,
 	ctx: MarkdownPostProcessorContext,
-	setCleanup: (makeCleanup: () => (() => void)) => void
+	setCleanup: (makeCleanup: () => (() => void)) => void,
+	isStale?: () => boolean
 ): Promise<void> {
 	const content = source.trim();
 	const sourcePath = ctx.sourcePath;
@@ -85,6 +101,11 @@ export async function processXMindBlock(
 
 	// Read the file as ArrayBuffer (cached)
 	const fileData = await plugin.readXmindFile(file);
+
+	// The only await in this function sits above every DOM mutation, so a
+	// single staleness check here prevents a re-render superseded mid-flight
+	// from painting duplicate content into the container.
+	if (isStale?.()) return;
 
 	// Create toolbar if enabled
 	const viewerEl = container.createDiv({ cls: 'xmind-viewer-content' });

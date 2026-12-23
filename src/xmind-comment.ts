@@ -74,32 +74,46 @@ export function registerXMindComment(plugin: XMindViewerPlugin): void {
 			const child = new MarkdownRenderChild(container);
 			let cleanup: (() => void) | undefined;
 			let cancelled = false;
+			let unregister: (() => void) | undefined;
+			// Monotonic token bumped on every re-render and on unload, so an
+			// in-flight stale render can't paint into DOM that a newer render
+			// (or unload) already replaced.
+			let renderSeq = 0;
 
-			child.onload = () => {
-				cancelled = false;
-				processXMindBlock(plugin, content, container, ctx, (makeCleanup) => {
+			const render = (): Promise<void> => {
+				const seq = ++renderSeq;
+				container.empty();
+				return processXMindBlock(plugin, content, container, ctx, (makeCleanup) => {
 					cleanup?.();
 					cleanup = makeCleanup();
-				}).then(() => {
+				}, () => seq !== renderSeq || cancelled).then(() => {
 					// If unloaded while processing, immediately clean up
 					// to avoid leaking resources in a detached container.
-					if (cancelled) {
+					if (cancelled && seq === renderSeq) {
 						cleanup?.();
 						cleanup = undefined;
 					}
 				}).catch((e) => {
-					if (cancelled) return;
+					if (cancelled || seq !== renderSeq) return;
 					showError(container, t('error.renderFailed', { message: e instanceof Error ? e.message : String(e) }));
 				});
 			};
 
+			child.onload = () => {
+				cancelled = false;
+				void render();
+			};
+
 			child.onunload = () => {
 				cancelled = true;
+				renderSeq++;
 				cleanup?.();
 				cleanup = undefined;
+				unregister?.();
 			};
 
 			ctx.addChild(child);
+			unregister = plugin.registerViewerRerender(() => void render());
 		}
 	});
 }

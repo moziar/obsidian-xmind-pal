@@ -104,7 +104,8 @@ export class XMindViewerSettingTab extends PluginSettingTab {
 	 *
 	 * The framework auto-saves for `control` bindings, but we override to
 	 * run side effects (locale switch, preload scheduling, visibility
-	 * refresh) that the declarative API can't express on its own.
+	 * refresh, viewer re-render) that the declarative API can't express on
+	 * its own.
 	 */
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		Object.assign(this.plugin.settings, { [key]: value });
@@ -138,5 +139,10 @@ export class XMindViewerSettingTab extends PluginSettingTab {
 				this.refreshDomState();
 				break;
 		}
+
+		// Every setting affects rendered viewers somehow (mode, height,
+		// toolbar, property resolution, i18n labels) — so re-render them all
+		// regardless of which key changed.
+		this.plugin.rerenderViewers();
 	}
 }

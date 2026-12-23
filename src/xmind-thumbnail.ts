@@ -159,7 +159,10 @@ export function renderThumbnail(
 	// can be reused by multiple <img> elements and Obsidian's Lightbox
 	// without any lifecycle management.
 	const cached = plugin.lookupThumbnail(file);
-	if (cached) {
+	// Only reuse the cached canvas when the viewport matches: the canvas is
+	// composited at a fixed size, so an entry drawn for another viewerHeight
+	// would distort when squeezed into the current container.
+	if (cached && cached.viewerHeight === options.viewerHeight) {
 		const img = createEl('img');
 		img.alt = options.fileName.replace(/\.xmind$/i, '');
 		img.className = 'xmind-viewer-thumbnail-img';
@@ -209,7 +212,7 @@ export function renderThumbnail(
 					// Data URIs don't need lifecycle management — they're
 					// just strings, garbage-collected when the cache entry
 					// is evicted.
-					plugin.registerThumbnail(file, url, viewportWidth, viewportHeight);
+					plugin.registerThumbnail(file, url, viewportWidth, viewportHeight, options.viewerHeight);
 				});
 			};
 			drawWhenReady();
