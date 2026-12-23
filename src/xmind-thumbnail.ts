@@ -1,6 +1,7 @@
 import { TFile } from 'obsidian';
 import { unzip, Unzipped } from 'fflate';
 import XMindViewerPlugin from './main';
+import { attachPanZoom } from './pan-zoom';
 import { t } from './i18n';
 
 const THUMBNAIL_PATHS = [
@@ -52,91 +53,89 @@ export interface ThumbnailRenderOptions {
 }
 
 /**
- * Draw the source image onto a canvas inside `container`.
- * Called once the container is connected and has non-zero dimensions.
+ * Encode raw image bytes as a base64 data URI.
  *
- * The canvas is encoded as a **data URI** (base64) rather than a blob URL.
- * This is critical for Obsidian's image Lightbox: when the user clicks the
- * thumbnail, the Lightbox creates a new <img> and loads the same src. Blob
- * URLs can be revoked by cache eviction or re-rendering before the Lightbox
- * opens, causing ERR_FILE_NOT_FOUND. Data URIs are self-contained and never
- * expire, so the Lightbox can always load them.
+ * The data URI serves double duty: it is the displayed <img> src AND the
+ * cached URL that Obsidian's image Lightbox re-loads when the user clicks.
+ * Data URIs are self-contained and never expire (unlike blob URLs, which
+ * can be revoked before the Lightbox opens), so no lifecycle management is
+ * needed beyond the plugin's LRU cache.
  */
-function drawToCanvas(
-	sourceImg: HTMLImageElement,
-	container: HTMLElement,
-	viewportWidth: number,
-	viewportHeight: number,
-	fileName: string,
-	onResult: (url: string) => void
-): void {
-	// Scale down only when the thumbnail exceeds the viewport.
-	// Small images are kept at their original pixel size.
-	const scale = Math.min(
-		1,
-		viewportWidth / sourceImg.naturalWidth,
-		viewportHeight / sourceImg.naturalHeight
-	);
-	const drawWidth = sourceImg.naturalWidth * scale;
-	const drawHeight = sourceImg.naturalHeight * scale;
-
-	// Round coordinates to whole CSS pixels to avoid subpixel blur.
-	const x = Math.round((viewportWidth - drawWidth) / 2);
-	const y = Math.round((viewportHeight - drawHeight) / 2);
-
-	// Render at device pixel density so the image stays sharp on HiDPI screens.
-	const dpr = window.devicePixelRatio || 1;
-	const canvas = createEl('canvas');
-	canvas.width = Math.round(viewportWidth * dpr);
-	canvas.height = Math.round(viewportHeight * dpr);
-
-	const ctx = canvas.getContext('2d');
-	if (!ctx) {
-		throw new Error('canvas context not available');
+function bytesToDataUri(bytes: Uint8Array, mime: string): string {
+	let binary = '';
+	const CHUNK = 0x8000;
+	for (let i = 0; i < bytes.length; i += CHUNK) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
 	}
-	ctx.scale(dpr, dpr);
+	return `data:${mime};base64,${btoa(binary)}`;
+}
 
-	// Fill the viewport with white so the entire area is part of the image.
-	ctx.fillStyle = '#ffffff';
-	ctx.fillRect(0, 0, viewportWidth, viewportHeight);
-
-	// For small thumbnails drawn at their original size, disable canvas
-	// smoothing so source pixels stay crisp on HiDPI screens.
-	const isNaturalSize = Math.abs(scale - 1) < 0.001;
-	ctx.imageSmoothingEnabled = !isNaturalSize;
-
-	// Center the thumbnail inside the white viewport.
-	ctx.drawImage(sourceImg, x, y, drawWidth, drawHeight);
-
-	// Encode the canvas as a data URI (base64). Unlike blob URLs, data URIs
-	// never expire and can always be re-loaded by Obsidian's Lightbox.
-	const resultUrl = canvas.toDataURL('image/png');
-
+/**
+ * Create the thumbnail <img>. The data URI keeps the original image
+ * untouched (no canvas re-encode), so pan/zoom displays the sharpest
+ * available pixels.
+ *
+ * `naturalWidth`/`naturalHeight` attributes reserve the layout box with the
+ * correct aspect ratio before the data URI finishes decoding. Pass 0 when
+ * the dimensions are unknown (e.g. uncached extraction) — the CSS fit
+ * (`max-width`/`max-height` 100%) still sizes it correctly once decoded.
+ */
+export function createThumbnailImg(
+	dataUri: string,
+	fileName: string,
+	naturalWidth: number,
+	naturalHeight: number
+): HTMLImageElement {
 	const img = createEl('img');
 	// Use the xmind file name (without extension) as alt text so
 	// Obsidian's image Lightbox (v1.13.4+) displays it as the title.
 	img.alt = fileName.replace(/\.xmind$/i, '');
 	img.className = 'xmind-viewer-thumbnail-img';
-	// Keep the displayed size locked to the viewport so the high-DPI
-	// canvas is not stretched by the browser.
-	img.style.width = `${viewportWidth}px`;
-	img.style.height = `${viewportHeight}px`;
-	if (isNaturalSize) {
-		img.addClass('xmind-viewer-thumbnail-pixelated');
+	if (naturalWidth > 0 && naturalHeight > 0) {
+		img.width = naturalWidth;
+		img.height = naturalHeight;
 	}
-	img.src = resultUrl;
-	container.appendChild(img);
-	onResult(resultUrl);
+	img.src = dataUri;
+	return img;
+}
+
+export interface ThumbnailEntry {
+	url: string;
+	width: number;
+	height: number;
 }
 
 /**
- * Render an XMind thumbnail image into `el`.
+ * Resolve the thumbnail data URI for `file`, preferring the plugin cache.
  *
- * Obsidian's markdown post-processor runs on elements that are not yet
- * attached to the document. The container may have 0×0 dimensions when
- * the async image load completes. We use requestAnimationFrame to defer
- * drawing until the container is connected and measurable, which avoids
- * both polling and the 0×0 canvas blank-image problem.
+ * Used by the fullscreen modal, which opens on demand (possibly before the
+ * inline canvas has rendered, or after the cache was evicted). On a cache
+ * miss the raw bytes are extracted and encoded directly; natural dimensions
+ * are left 0 and the browser's decoder fills them in on load.
+ */
+export async function getThumbnailEntry(
+	plugin: XMindViewerPlugin,
+	file: TFile,
+	fileData: ArrayBuffer
+): Promise<ThumbnailEntry> {
+	const cached = plugin.lookupThumbnail(file);
+	if (cached) return cached;
+	const bytes = await extractThumbnail(fileData);
+	const mime = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
+	return { url: bytesToDataUri(bytes, mime), width: 0, height: 0 };
+}
+
+/**
+ * Render an XMind thumbnail image into `el` as a pan/zoom canvas.
+ *
+ * The thumbnail fills the container (height = `options.viewerHeight`) via
+ * CSS fit (`max-width`/`max-height` 100%); `attachPanZoom` adds drag-to-pan,
+ * Ctrl/Cmd+wheel zoom and a reset control on top of it, while a plain click
+ * still opens Obsidian's built-in image Lightbox.
+ *
+ * No dimension measurement is needed at render time — the CSS fit and the
+ * lazy measurements inside pan-zoom both work on detached elements, so the
+ * previous requestAnimationFrame wait loop is unnecessary.
  */
 export function renderThumbnail(
 	el: HTMLElement,
@@ -150,74 +149,44 @@ export function renderThumbnail(
 	container.style.height = options.viewerHeight;
 	el.appendChild(container);
 
-	// Fast path: reuse a previously rendered canvas data URI. Skips the
-	// unzip → Image → canvas → toDataURL pipeline entirely. This is the
-	// critical path for Obsidian's Reading Mode virtual scroller, which
-	// repeatedly unloads and reloads the same section as the user scrolls.
-	//
-	// Data URIs are self-contained and never expire, so the cache entry
-	// can be reused by multiple <img> elements and Obsidian's Lightbox
-	// without any lifecycle management.
+	let cancelled = false;
+	let detachPanZoom: (() => void) | null = null;
+
+	const mount = (dataUri: string, naturalWidth: number, naturalHeight: number): void => {
+		if (cancelled) return;
+		container.empty();
+		const img = createThumbnailImg(dataUri, options.fileName, naturalWidth, naturalHeight);
+		container.appendChild(img);
+		detachPanZoom = attachPanZoom(container, img);
+		// Cache the data URI once the browser knows the image's natural
+		// dimensions, so re-renders (e.g. Obsidian's reading-mode virtual
+		// scroller) take the fast path. Registration is unconditional: even
+		// if this view is unmounted first, lookupThumbnail still validates
+		// the entry against the file's mtime before reusing it.
+		img.addEventListener('load', () => {
+			plugin.registerThumbnail(file, dataUri, img.naturalWidth, img.naturalHeight);
+		}, { once: true });
+	};
+
+	// Fast path: reuse a previously rendered data URI. Skips the unzip
+	// pipeline entirely. This is the critical path for Obsidian's Reading
+	// Mode virtual scroller, which repeatedly unloads and reloads the same
+	// section as the user scrolls.
 	const cached = plugin.lookupThumbnail(file);
 	if (cached) {
-		const img = createEl('img');
-		img.alt = options.fileName.replace(/\.xmind$/i, '');
-		img.className = 'xmind-viewer-thumbnail-img';
-		img.style.width = `${cached.width}px`;
-		img.style.height = `${cached.height}px`;
-		img.src = cached.url;
-		container.appendChild(img);
+		mount(cached.url, cached.width, cached.height);
 		return () => {
+			cancelled = true;
+			detachPanZoom?.();
 			el.empty();
 		};
 	}
 
-	// Slow path: unzip + canvas render, then register the result.
-	let sourceUrl: string | null = null;
-	let cancelled = false;
-
+	// Slow path: unzip + base64-encode the raw thumbnail bytes.
 	extractThumbnail(fileData).then(bytes => {
 		if (cancelled) return;
-
 		const mime = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
-		sourceUrl = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: mime }));
-
-		const sourceImg = new Image();
-		sourceImg.onload = () => {
-			if (cancelled) return;
-
-			// The container may not be in the DOM yet when onload fires
-			// (Obsidian's post-processor runs on detached elements).
-			// Wait for it to be connected and have non-zero dimensions
-			// before drawing, using requestAnimationFrame to avoid polling.
-			const drawWhenReady = () => {
-				if (cancelled) return;
-
-				const viewportWidth = container.clientWidth;
-				const viewportHeight = container.clientHeight;
-
-				if (!container.isConnected || viewportWidth === 0 || viewportHeight === 0) {
-					// Container not ready yet. Schedule another check on the next
-					// animation frame. This naturally stops when the container
-					// becomes visible or when cancelled is set by onunload.
-					window.requestAnimationFrame(drawWhenReady);
-					return;
-				}
-
-				drawToCanvas(sourceImg, container, viewportWidth, viewportHeight, options.fileName, (url) => {
-					// Cache the data URI for fast path reuse on re-renders.
-					// Data URIs don't need lifecycle management — they're
-					// just strings, garbage-collected when the cache entry
-					// is evicted.
-					plugin.registerThumbnail(file, url, viewportWidth, viewportHeight);
-				});
-			};
-			drawWhenReady();
-		};
-		sourceImg.onerror = () => {
-			throw new Error('failed to load thumbnail image');
-		};
-		sourceImg.src = sourceUrl;
+		mount(bytesToDataUri(bytes, mime), 0, 0);
 	}).catch(e => {
 		if (cancelled) return;
 		container.empty();
@@ -229,11 +198,7 @@ export function renderThumbnail(
 
 	return () => {
 		cancelled = true;
-		// sourceUrl is the raw thumbnail blob (pre-canvas); always revoke.
-		if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-		// The canvas result is a data URI stored in the cache. Data URIs
-		// are self-contained strings — no revoke needed, and the Lightbox
-		// can always re-load them even after this <img> is unloaded.
+		detachPanZoom?.();
 		el.empty();
 	};
 }

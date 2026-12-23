@@ -51,4 +51,5 @@ export default {
 	'ui.openWithDefaultApp': 'Open with default app',
 	'ui.refreshThumbnail': 'Refresh thumbnail',
 	'ui.loadingMindMap': 'Loading mind map...',
+	'ui.resetView': 'Reset view',
 };

@@ -146,6 +146,55 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	position: relative;
+	cursor: grab;
+	user-select: none;
+}
+
+.xmind-viewer-thumbnail.is-panning,
+.xmind-viewer-thumbnail.is-panning * {
+	cursor: grabbing !important;
+}
+
+.xmind-viewer-pan-layer {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transform-origin: 0 0;
+	will-change: transform;
+}
+
+/* Corner reset button: hidden at the initial fit state, fades in once the
+   view has been panned or zoomed. */
+.xmind-viewer-reset-btn {
+	position: absolute;
+	right: 8px;
+	bottom: 8px;
+	width: 26px;
+	height: 26px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 6px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+	user-select: none;
+}
+
+.xmind-viewer-thumbnail.is-transformed .xmind-viewer-reset-btn {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.xmind-viewer-reset-btn:hover {
+	color: var(--text-normal);
+	background-color: var(--background-secondary);
 }
 
 .xmind-viewer-thumbnail-img {
@@ -154,7 +203,6 @@
 	height: auto;
 	max-width: 100%;
 	max-height: 100%;
-	cursor: zoom-in;
 }
 
 .xmind-viewer-thumbnail-pixelated {

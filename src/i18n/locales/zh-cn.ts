@@ -51,4 +51,5 @@ export default {
 	'ui.openWithDefaultApp': '使用默认应用打开',
 	'ui.refreshThumbnail': '刷新缩略图',
 	'ui.loadingMindMap': '正在加载思维导图...',
+	'ui.resetView': '复位视图',
 };

@@ -32,12 +32,12 @@ interface FileCacheEntry {
 }
 
 interface ThumbnailCacheEntry {
-	/** Canvas-encoded data URI (with white background + DPR scaling). */
+	/** Data URI of the raw thumbnail image (no canvas re-encode). */
 	url: string;
 	mtime: number;
-	/** CSS pixel width of the canvas output, used to size the <img>. */
+	/** Natural pixel width of the source image, used to size the <img>. */
 	width: number;
-	/** CSS pixel height of the canvas output, used to size the <img>. */
+	/** Natural pixel height of the source image, used to size the <img>. */
 	height: number;
 }
 
@@ -258,8 +258,9 @@ export default class XMindViewerPlugin extends Plugin {
 	}
 
 	/**
-	 * Register a freshly produced thumbnail data URI in the cache.
-	 * LRU-evicts older entries when the cap is reached.
+	 * Register a freshly produced thumbnail data URI in the cache, with the
+	 * image's natural pixel dimensions. LRU-evicts older entries when the
+	 * cap is reached.
 	 */
 	registerThumbnail(file: TFile, url: string, width: number, height: number): void {
 		// Replace any stale entry for this path (should normally be absent).
