@@ -115,7 +115,7 @@ export async function processXMindBlock(
 		const openFullscreen = async (): Promise<void> => {
 			try {
 				const entry = await getThumbnailEntry(plugin, file, fileData);
-				new FullscreenThumbnailModal(plugin.app, entry, file.name, plugin.settings.viewerHeight).open();
+				new FullscreenThumbnailModal(plugin.app, entry, file.name).open();
 			} catch (e) {
 				console.error('xmind-pal: fullscreen open failed', e);
 				new Notice(t('error.thumbnailFailed', { message: e instanceof Error ? e.message : String(e) }));
