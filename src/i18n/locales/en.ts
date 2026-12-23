@@ -27,6 +27,9 @@ export default {
 	'settings.viewerHeight.desc': 'CSS height for the embedded viewer.',
 	'settings.viewerHeight.placeholder': '500px',
 
+	'settings.autoFitSparse.name': 'Auto-fit sparse thumbnails',
+	'settings.autoFitSparse.desc': 'Shrink thumbnails of sparse mind maps so their font size stays harmonious with the note body. Only effective in thumbnail mode.',
+
 	'settings.showToolbar.name': 'Show toolbar',
 	'settings.showToolbar.desc': 'Display a toolbar above the viewer with the file name and an open-externally button.',
 
@@ -51,4 +54,6 @@ export default {
 	'ui.openWithDefaultApp': 'Open with default app',
 	'ui.refreshThumbnail': 'Refresh thumbnail',
 	'ui.loadingMindMap': 'Loading mind map...',
+	'ui.resetView': 'Reset view',
+	'ui.fullscreen': 'Fullscreen view',
 };
