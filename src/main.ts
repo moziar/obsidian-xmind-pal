@@ -11,6 +11,7 @@ export interface XMindViewerSettings {
 	viewerHeight: string;
 	showToolbar: boolean;
 	doubleClickOpen: boolean;
+	autoFitSparse: boolean;
 	language: 'auto' | 'en' | 'zh';
 	preloadViewer: boolean;
 }
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: XMindViewerSettings = {
 	viewerHeight: '500px',
 	showToolbar: true,
 	doubleClickOpen: true,
+	autoFitSparse: true,
 	language: 'auto',
 	preloadViewer: true,
 };
@@ -39,6 +41,12 @@ interface ThumbnailCacheEntry {
 	width: number;
 	/** Natural pixel height of the source image, used to size the <img>. */
 	height: number;
+	/**
+	 * Auto-fit shrink fraction for sparse maps (0–1 of the CSS-fit size),
+	 * derived from content.json (v = leaf rows, h = depth). null when the
+	 * map exceeds the thresholds or content.json is missing/unparsable.
+	 */
+	fitScale: number | null;
 }
 
 export default class XMindViewerPlugin extends Plugin {
@@ -259,10 +267,10 @@ export default class XMindViewerPlugin extends Plugin {
 
 	/**
 	 * Register a freshly produced thumbnail data URI in the cache, with the
-	 * image's natural pixel dimensions. LRU-evicts older entries when the
-	 * cap is reached.
+	 * image's natural pixel dimensions and the auto-fit shrink fraction.
+	 * LRU-evicts older entries when the cap is reached.
 	 */
-	registerThumbnail(file: TFile, url: string, width: number, height: number): void {
+	registerThumbnail(file: TFile, url: string, width: number, height: number, fitScale: number | null = null): void {
 		// Replace any stale entry for this path (should normally be absent).
 		this.thumbnailCache.delete(file.path);
 
@@ -278,6 +286,7 @@ export default class XMindViewerPlugin extends Plugin {
 			mtime: file.stat.mtime,
 			width,
 			height,
+			fitScale,
 		});
 	}
 

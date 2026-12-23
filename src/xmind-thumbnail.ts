@@ -10,13 +10,119 @@ const THUMBNAIL_PATHS = [
 	'thumbnails/thumbnail.png',
 	'thumbnails/thumbnail.jpg',
 ];
-const THUMBNAIL_PATH_SET = new Set(THUMBNAIL_PATHS);
+const THUMBNAIL_PATH_SET = new Set([...THUMBNAIL_PATHS, 'content.json']);
+const CONTENT_JSON_PATH = 'content.json';
 
 /**
- * Extract the thumbnail image from an .xmind (ZIP) archive.
+ * Auto-fit shrink table (user-tuned anchors, intentionally simple).
  *
- * Uses fflate's `filter` option so only the thumbnail entry is decompressed;
- * other entries (content.json, attachments/, etc.) are skipped at the
+ * height h = leaf-row count, width v = nesting depth, both from content.json.
+ * Maps exceeding either threshold render exactly as before (no shrink);
+ * smaller/sparser maps are shrunk to a fraction of their CSS-fit size.
+ *
+ * Height anchors: h=3 → 60%, h=5 → 80% (h=6+ → no shrink); linear in
+ * between, extrapolated below (h=2 → 50%, h=1 → 40%). Depth anchors:
+ * v=3 → 80%, extrapolated below (v=2 → 65%, v=1 → 50%). When both
+ * dimensions qualify, the LARGER scale wins (the least shrink of the two).
+ *
+ * The anchors are calibrated against a 500px viewer height (the user's
+ * tuning baseline); other viewer heights scale the result proportionally —
+ * a taller viewer displays the fit larger, so it shrinks harder — clamped
+ * to [SCALE_FLOOR, 1].
+ */
+const SCALE_MAX_ROWS = 5;
+const SCALE_MAX_DEPTH = 3;
+const SCALE_ROWS_BASE = 0.6; // scale at height (leaf rows) = 3
+const SCALE_ROWS_STEP = 0.1; // per-row slope: 3 → 60%, 5 → 80%
+const SCALE_DEPTH_BASE = 0.8; // scale at depth = 3
+const SCALE_DEPTH_STEP = 0.15; // per-level slope: 3 → 80%, 2 → 65%, 1 → 50%
+const VIEWER_HEIGHT_BASE = 500; // viewer height the anchors are calibrated for
+const SCALE_FLOOR = 0.2;
+
+function computeFitScale(rows: number, depth: number, viewerHeightPx: number): number | null {
+	if (rows > SCALE_MAX_ROWS || depth > SCALE_MAX_DEPTH) return null;
+	const scaleRows = SCALE_ROWS_BASE + (Math.max(rows, 1) - 3) * SCALE_ROWS_STEP;
+	const scaleDepth = SCALE_DEPTH_BASE + (Math.max(depth, 1) - 3) * SCALE_DEPTH_STEP;
+	const viewerFactor = VIEWER_HEIGHT_BASE / Math.max(viewerHeightPx, 1);
+	const scale = Math.max(scaleRows, scaleDepth) * viewerFactor;
+	return Math.min(1, Math.max(SCALE_FLOOR, scale));
+}
+
+function parseViewerHeight(css: string): number {
+	const px = Number.parseFloat(css);
+	return Number.isFinite(px) && px > 0 ? px : VIEWER_HEIGHT_BASE;
+}
+
+/** Minimal shape of the topics we walk inside content.json. */
+interface XMindTopicLike {
+	structureClass?: string;
+	children?: {
+		attached?: XMindTopicLike[];
+		detached?: XMindTopicLike[];
+	};
+}
+
+interface ContentMetrics {
+	/** Height (h): leaf-row count — leaves stack vertically in compact layouts. */
+	leafRows: number;
+	/** Width (v): nesting depth, longest root-to-leaf path, root included. */
+	depth: number;
+}
+
+function walkMetrics(topic: XMindTopicLike, depth: number, acc: ContentMetrics): void {
+	const kids = [...(topic.children?.attached ?? []), ...(topic.children?.detached ?? [])];
+	if (depth > acc.depth) acc.depth = depth;
+	if (kids.length === 0) acc.leafRows++;
+	else for (const kid of kids) walkMetrics(kid, depth + 1, acc);
+}
+
+/**
+ * Compute h (leaf rows) and v (depth) of the first sheet from
+ * content.json.
+ *
+ * A balanced map spreads branches on both sides of the root; its rendered
+ * height follows the taller side, i.e. about half the leaf count. Note the
+ * suffix test must be exact — "unbalanced" contains "balanced". Returns null
+ * for legacy files without content.json or on any parse failure (no shrink).
+ */
+function parseContentMetrics(json: Uint8Array | undefined): ContentMetrics | null {
+	if (!json) return null;
+	try {
+		const doc: unknown = JSON.parse(new TextDecoder().decode(json));
+		const sheets = Array.isArray(doc) ? doc : [];
+		const root = (sheets[0] as { rootTopic?: XMindTopicLike } | undefined)?.rootTopic;
+		if (!root) return null;
+		const acc: ContentMetrics = { depth: 0, leafRows: 0 };
+		walkMetrics(root, 1, acc);
+		if (acc.leafRows <= 0) return null;
+		const leafRows = root.structureClass?.endsWith('map.balanced')
+			? Math.ceil(acc.leafRows / 2)
+			: acc.leafRows;
+		return { depth: acc.depth, leafRows };
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Auto-fit: cap the thumbnail at a fraction of its CSS-fit size by lowering
+ * the <img>'s max-width/max-height. The container keeps its full height and
+ * flex-centers the smaller image, so the surrounding letterbox shows white.
+ * Pan/zoom measures the laid-out image lazily, so the shrunk fit becomes the
+ * reset/initial state for free.
+ */
+function applyFitScale(img: HTMLImageElement, fitScale: number): void {
+	const pct = `${Math.round(fitScale * 100)}%`;
+	img.style.maxWidth = pct;
+	img.style.maxHeight = pct;
+}
+
+/**
+ * Extract the thumbnail image (plus content.json for the auto-fit metrics)
+ * from an .xmind (ZIP) archive.
+ *
+ * Uses fflate's `filter` option so only the thumbnail entry and content.json
+ * are decompressed; other entries (attachments/, etc.) are skipped at the
  * local-file-header stage without spending CPU on inflate. This keeps both
  * memory peak and CPU time low even for .xmind files that embed large
  * attachments.
@@ -24,7 +130,9 @@ const THUMBNAIL_PATH_SET = new Set(THUMBNAIL_PATHS);
  * The async `unzip` variant is used (not `unzipSync`) so decompression runs
  * in a Web Worker and never blocks the main thread.
  */
-function extractThumbnail(fileData: ArrayBuffer): Promise<Uint8Array> {
+function extractThumbnail(
+	fileData: ArrayBuffer
+): Promise<{ bytes: Uint8Array; metrics: ContentMetrics | null }> {
 	const compressed = new Uint8Array(fileData);
 	return new Promise<Unzipped>((resolve, reject) => {
 		unzip(compressed, { filter: (file) => THUMBNAIL_PATH_SET.has(file.name) }, (err, files) => {
@@ -37,7 +145,9 @@ function extractThumbnail(fileData: ArrayBuffer): Promise<Uint8Array> {
 	}).then(files => {
 		for (const p of THUMBNAIL_PATHS) {
 			const bytes = files[p];
-			if (bytes) return bytes;
+			if (bytes) {
+				return { bytes, metrics: parseContentMetrics(files[CONTENT_JSON_PATH]) };
+			}
 		}
 		throw new Error('thumbnail not found in xmind file');
 	});
@@ -120,7 +230,7 @@ export async function getThumbnailEntry(
 ): Promise<ThumbnailEntry> {
 	const cached = plugin.lookupThumbnail(file);
 	if (cached) return cached;
-	const bytes = await extractThumbnail(fileData);
+	const { bytes } = await extractThumbnail(fileData);
 	const mime = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
 	return { url: bytesToDataUri(bytes, mime), width: 0, height: 0 };
 }
@@ -132,6 +242,13 @@ export async function getThumbnailEntry(
  * CSS fit (`max-width`/`max-height` 100%); `attachPanZoom` adds drag-to-pan,
  * Ctrl/Cmd+wheel zoom and a reset control on top of it, while a plain click
  * still opens Obsidian's built-in image Lightbox.
+ *
+ * Auto-fit (when `autoFitSparse` is on): sparse maps are shrunk to a
+ * fraction of the fit size per the `computeFitScale` table, derived purely
+ * from content.json (height h = leaf rows, width v = depth) and the viewer
+ * height. The scale is known at extraction time, so even the first render
+ * applies it synchronously — no measurement, no flash. Fullscreen view is
+ * unaffected.
  *
  * No dimension measurement is needed at render time — the CSS fit and the
  * lazy measurements inside pan-zoom both work on detached elements, so the
@@ -151,11 +268,14 @@ export function renderThumbnail(
 
 	let cancelled = false;
 	let detachPanZoom: (() => void) | null = null;
+	const autoFit = plugin.settings.autoFitSparse;
+	const viewerHeightPx = parseViewerHeight(plugin.settings.viewerHeight);
 
-	const mount = (dataUri: string, naturalWidth: number, naturalHeight: number): void => {
+	const mount = (dataUri: string, naturalWidth: number, naturalHeight: number, fitScale: number | null): void => {
 		if (cancelled) return;
 		container.empty();
 		const img = createThumbnailImg(dataUri, options.fileName, naturalWidth, naturalHeight);
+		if (autoFit && fitScale !== null) applyFitScale(img, fitScale);
 		container.appendChild(img);
 		detachPanZoom = attachPanZoom(container, img);
 		// Cache the data URI once the browser knows the image's natural
@@ -164,7 +284,7 @@ export function renderThumbnail(
 		// if this view is unmounted first, lookupThumbnail still validates
 		// the entry against the file's mtime before reusing it.
 		img.addEventListener('load', () => {
-			plugin.registerThumbnail(file, dataUri, img.naturalWidth, img.naturalHeight);
+			plugin.registerThumbnail(file, dataUri, img.naturalWidth, img.naturalHeight, fitScale);
 		}, { once: true });
 	};
 
@@ -174,7 +294,7 @@ export function renderThumbnail(
 	// section as the user scrolls.
 	const cached = plugin.lookupThumbnail(file);
 	if (cached) {
-		mount(cached.url, cached.width, cached.height);
+		mount(cached.url, cached.width, cached.height, cached.fitScale);
 		return () => {
 			cancelled = true;
 			detachPanZoom?.();
@@ -183,10 +303,13 @@ export function renderThumbnail(
 	}
 
 	// Slow path: unzip + base64-encode the raw thumbnail bytes.
-	extractThumbnail(fileData).then(bytes => {
+	extractThumbnail(fileData).then(({ bytes, metrics }) => {
 		if (cancelled) return;
+		const fitScale = metrics
+			? computeFitScale(metrics.leafRows, metrics.depth, viewerHeightPx)
+			: null;
 		const mime = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
-		mount(bytesToDataUri(bytes, mime), 0, 0);
+		mount(bytesToDataUri(bytes, mime), 0, 0, fitScale);
 	}).catch(e => {
 		if (cancelled) return;
 		container.empty();
