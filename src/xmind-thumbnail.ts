@@ -25,10 +25,12 @@ const CONTENT_JSON_PATH = 'content.json';
  * v=3 → 80%, extrapolated below (v=2 → 65%, v=1 → 50%). When both
  * dimensions qualify, the LARGER scale wins (the least shrink of the two).
  *
- * The anchors are calibrated against a 500px viewer height (the user's
- * tuning baseline); other viewer heights scale the result proportionally —
- * a taller viewer displays the fit larger, so it shrinks harder — clamped
- * to [SCALE_FLOOR, 1].
+ * The scale applies to the WIDTH only (see applyFitScale): the note's
+ * horizontal space is the same at any viewer height, so a map displays at
+ * the same absolute size for 300px and 500px viewers alike — as long as the
+ * result fits the height; the class-level max-height: 100% clamps it when
+ * it doesn't. Anchors are calibrated against a ~700px note width with a
+ * 500px viewer.
  */
 const SCALE_MAX_ROWS = 5;
 const SCALE_MAX_DEPTH = 3;
@@ -36,21 +38,12 @@ const SCALE_ROWS_BASE = 0.6; // scale at height (leaf rows) = 3
 const SCALE_ROWS_STEP = 0.1; // per-row slope: 3 → 60%, 5 → 80%
 const SCALE_DEPTH_BASE = 0.8; // scale at depth = 3
 const SCALE_DEPTH_STEP = 0.15; // per-level slope: 3 → 80%, 2 → 65%, 1 → 50%
-const VIEWER_HEIGHT_BASE = 500; // viewer height the anchors are calibrated for
-const SCALE_FLOOR = 0.2;
 
-function computeFitScale(rows: number, depth: number, viewerHeightPx: number): number | null {
+function computeFitScale(rows: number, depth: number): number | null {
 	if (rows > SCALE_MAX_ROWS || depth > SCALE_MAX_DEPTH) return null;
 	const scaleRows = SCALE_ROWS_BASE + (Math.max(rows, 1) - 3) * SCALE_ROWS_STEP;
 	const scaleDepth = SCALE_DEPTH_BASE + (Math.max(depth, 1) - 3) * SCALE_DEPTH_STEP;
-	const viewerFactor = VIEWER_HEIGHT_BASE / Math.max(viewerHeightPx, 1);
-	const scale = Math.max(scaleRows, scaleDepth) * viewerFactor;
-	return Math.min(1, Math.max(SCALE_FLOOR, scale));
-}
-
-function parseViewerHeight(css: string): number {
-	const px = Number.parseFloat(css);
-	return Number.isFinite(px) && px > 0 ? px : VIEWER_HEIGHT_BASE;
+	return Math.max(scaleRows, scaleDepth);
 }
 
 /** Minimal shape of the topics we walk inside content.json. */
@@ -106,15 +99,17 @@ function parseContentMetrics(json: Uint8Array | undefined): ContentMetrics | nul
 
 /**
  * Auto-fit: cap the thumbnail at a fraction of its CSS-fit size by lowering
- * the <img>'s max-width/max-height. The container keeps its full height and
- * flex-centers the smaller image, so the surrounding letterbox shows white.
- * Pan/zoom measures the laid-out image lazily, so the shrunk fit becomes the
- * reset/initial state for free.
+ * the <img>'s max-width only. The note's horizontal space is constant across
+ * viewer heights, so a width-driven scale renders the same absolute image
+ * size at 300px and 500px viewers alike; the class-level max-height: 100%
+ * stays in force as a safety clamp for the rare case the result doesn't fit
+ * the height. The container keeps its full height and flex-centers the
+ * smaller image, so the surrounding letterbox shows white. Pan/zoom measures
+ * the laid-out image lazily, so the shrunk fit becomes the reset/initial
+ * state for free.
  */
 function applyFitScale(img: HTMLImageElement, fitScale: number): void {
-	const pct = `${Math.round(fitScale * 100)}%`;
-	img.style.maxWidth = pct;
-	img.style.maxHeight = pct;
+	img.style.maxWidth = `${Math.round(fitScale * 100)}%`;
 }
 
 /**
@@ -269,7 +264,6 @@ export function renderThumbnail(
 	let cancelled = false;
 	let detachPanZoom: (() => void) | null = null;
 	const autoFit = plugin.settings.autoFitSparse;
-	const viewerHeightPx = parseViewerHeight(plugin.settings.viewerHeight);
 
 	const mount = (dataUri: string, naturalWidth: number, naturalHeight: number, fitScale: number | null): void => {
 		if (cancelled) return;
@@ -306,7 +300,7 @@ export function renderThumbnail(
 	extractThumbnail(fileData).then(({ bytes, metrics }) => {
 		if (cancelled) return;
 		const fitScale = metrics
-			? computeFitScale(metrics.leafRows, metrics.depth, viewerHeightPx)
+			? computeFitScale(metrics.leafRows, metrics.depth)
 			: null;
 		const mime = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
 		mount(bytesToDataUri(bytes, mime), 0, 0, fitScale);
