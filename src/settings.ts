@@ -79,6 +79,15 @@ export class XMindViewerSettingTab extends PluginSettingTab {
 				},
 			},
 			{
+				name: t('settings.autoFitSparse.name'),
+				desc: t('settings.autoFitSparse.desc'),
+				visible: () => this.plugin.settings.renderMode === 'thumbnail',
+				control: {
+					type: 'toggle',
+					key: 'autoFitSparse',
+				},
+			},
+			{
 				name: t('settings.showToolbar.name'),
 				desc: t('settings.showToolbar.desc'),
 				control: {

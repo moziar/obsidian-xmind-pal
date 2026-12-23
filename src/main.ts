@@ -11,6 +11,7 @@ export interface XMindViewerSettings {
 	viewerHeight: string;
 	showToolbar: boolean;
 	doubleClickOpen: boolean;
+	autoFitSparse: boolean;
 	language: 'auto' | 'en' | 'zh';
 	preloadViewer: boolean;
 }
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: XMindViewerSettings = {
 	viewerHeight: '500px',
 	showToolbar: true,
 	doubleClickOpen: true,
+	autoFitSparse: true,
 	language: 'auto',
 	preloadViewer: true,
 };
@@ -32,20 +34,25 @@ interface FileCacheEntry {
 }
 
 interface ThumbnailCacheEntry {
-	/** Canvas-encoded data URI (with white background + DPR scaling). */
+	/** Data URI of the raw thumbnail image (no canvas re-encode). */
 	url: string;
 	mtime: number;
-	/** CSS pixel width of the canvas output, used to size the <img>. */
+	/** Natural pixel width of the source image, used to size the <img>. */
 	width: number;
-	/** CSS pixel height of the canvas output, used to size the <img>. */
+	/** Natural pixel height of the source image, used to size the <img>. */
 	height: number;
 	/**
-	 * The viewerHeight setting the canvas was drawn for. The canvas is
-	 * composited at a fixed viewport size, so a cached entry may only be
-	 * reused when the viewport (viewerHeight) is unchanged — reusing an
-	 * entry drawn for another height would distort the image.
+	 * The viewerHeight setting the canvas was drawn for. A cached entry may
+	 * only be reused when the viewer height is unchanged — reusing an entry
+	 * drawn for another height would distort the image.
 	 */
 	viewerHeight: string;
+	/**
+	 * Auto-fit shrink fraction for sparse maps (0–1 of the CSS-fit size),
+	 * derived from content.json (v = leaf rows, h = depth). null when the
+	 * map exceeds the thresholds or content.json is missing/unparsable.
+	 */
+	fitScale: number | null;
 }
 
 export default class XMindViewerPlugin extends Plugin {
@@ -293,10 +300,12 @@ export default class XMindViewerPlugin extends Plugin {
 	}
 
 	/**
-	 * Register a freshly produced thumbnail data URI in the cache.
-	 * LRU-evicts older entries when the cap is reached.
+	 * Register a freshly produced thumbnail data URI in the cache, with the
+	 * image's natural pixel dimensions, the viewer height it was drawn for
+	 * and the auto-fit shrink fraction. LRU-evicts older entries when the
+	 * cap is reached.
 	 */
-	registerThumbnail(file: TFile, url: string, width: number, height: number, viewerHeight: string): void {
+	registerThumbnail(file: TFile, url: string, width: number, height: number, viewerHeight: string, fitScale: number | null = null): void {
 		// Replace any stale entry for this path (should normally be absent).
 		this.thumbnailCache.delete(file.path);
 
@@ -313,6 +322,7 @@ export default class XMindViewerPlugin extends Plugin {
 			width,
 			height,
 			viewerHeight,
+			fitScale,
 		});
 	}
 
