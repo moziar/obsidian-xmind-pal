@@ -5,16 +5,11 @@ import { createThumbnailImg, ThumbnailEntry } from './xmind-thumbnail';
 /**
  * Near-fullscreen viewer for an XMind thumbnail.
  *
- * The inline canvas is height-limited (default 500px), which is cramped for
- * large mind maps. This modal gives the same pan/zoom canvas the whole
- * viewport instead — replacing Obsidian's image Lightbox, which only offers
- * centered +/- zoom with no panning.
- *
- * The image is rendered from the cached data URI, so opening is instant and
- * the interaction set (drag pan, Ctrl/Cmd+wheel zoom, double-click reset)
- * is identical to the inline canvas — same `attachPanZoom`, zero new
- * gestures to learn. Touch pan is enabled here because a modal has no page
- * scrolling to interfere with.
+ * The canvas keeps the configured viewer height (default 500px) so opening
+ * the modal shows the map at its unshrunk fit size — visibly larger than the
+ * auto-fit-shrunk inline canvas — while drag pan, Ctrl/Cmd+wheel zoom and
+ * double-click reset give access to the rest. Touch pan is enabled here
+ * because a modal has no page scrolling to interfere with.
  */
 export class FullscreenThumbnailModal extends Modal {
 	private detachPanZoom: (() => void) | null = null;
@@ -22,7 +17,8 @@ export class FullscreenThumbnailModal extends Modal {
 	constructor(
 		app: App,
 		private entry: ThumbnailEntry,
-		private fileName: string
+		private fileName: string,
+		private viewerHeight: string
 	) {
 		super(app);
 	}
@@ -32,6 +28,7 @@ export class FullscreenThumbnailModal extends Modal {
 		this.contentEl.addClass('xmind-fullscreen-content');
 
 		const container = this.contentEl.createDiv({ cls: 'xmind-viewer-thumbnail xmind-fullscreen-canvas' });
+		container.style.height = this.viewerHeight;
 		const img = createThumbnailImg(this.entry.url, this.fileName, this.entry.width, this.entry.height);
 		container.appendChild(img);
 		this.detachPanZoom = attachPanZoom(container, img, { allowTouch: true });
