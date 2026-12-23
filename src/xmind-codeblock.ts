@@ -1,7 +1,8 @@
 import { App, MarkdownPostProcessorContext, MarkdownRenderChild, Notice, TFile, debounce, setIcon } from 'obsidian';
 import XMindViewerPlugin from './main';
+import { FullscreenThumbnailModal } from './fullscreen-modal';
 import { renderOnline } from './xmind-online';
-import { renderThumbnail } from './xmind-thumbnail';
+import { renderThumbnail, getThumbnailEntry } from './xmind-thumbnail';
 import { t } from './i18n';
 
 export function registerXMindCodeBlock(plugin: XMindViewerPlugin): void {
@@ -104,14 +105,24 @@ export async function processXMindBlock(
 		setCleanup(() => renderOnline(wrapper, fileData, plugin.settings, loadingEl));
 	} else {
 		// Thumbnail mode (default): render the XMind-generated preview image.
-		// Faster than iframe, fully native XMind fidelity, and supports Obsidian's
-		// built-in image Lightbox for zooming.
+		// Faster than iframe, fully native XMind fidelity, with a pan/zoom
+		// canvas and a fullscreen viewer.
 		//
 		// The toolbar gets a refresh button that force re-reads the file from
-		// disk and re-renders.
+		// disk and re-renders, plus a fullscreen button that opens the same
+		// canvas in a near-fullscreen modal.
 		const refresh = createThumbnailRefresh(plugin, file, viewerEl, setCleanup);
+		const openFullscreen = async (): Promise<void> => {
+			try {
+				const entry = await getThumbnailEntry(plugin, file, fileData);
+				new FullscreenThumbnailModal(plugin.app, entry, file.name).open();
+			} catch (e) {
+				console.error('xmind-pal: fullscreen open failed', e);
+				new Notice(t('error.thumbnailFailed', { message: e instanceof Error ? e.message : String(e) }));
+			}
+		};
 		if (plugin.settings.showToolbar) {
-			createToolbar(plugin, container, file, viewerEl, refresh);
+			createToolbar(plugin, container, file, viewerEl, { refresh, fullscreen: openFullscreen });
 		}
 
 		setCleanup(() => renderThumbnail(viewerEl, file, fileData, plugin, { viewerHeight: plugin.settings.viewerHeight, fileName: file.name }));
@@ -159,16 +170,21 @@ function extractFileLink(text: string): string | null {
  * Create the toolbar above the viewer: file name on the left, action
  * buttons on the right.
  *
- * `refresh` (thumbnail mode only) wires the refresh button; it receives
- * the button element so it can drive the spin animation while the
- * debounced refresh is in flight.
+ * `actions.fullscreen` (thumbnail mode) opens the pan/zoom canvas in a
+ * near-fullscreen modal. `actions.refresh` (thumbnail mode) wires the
+ * refresh button; it receives the button element so it can drive the spin
+ * animation while the debounced refresh is in flight. Buttons render in
+ * the order fullscreen → refresh → open-externally.
  */
 function createToolbar(
 	plugin: XMindViewerPlugin,
 	container: HTMLElement,
 	file: TFile,
 	viewerEl: HTMLElement,
-	refresh?: (btn: HTMLElement) => void
+	actions: {
+		fullscreen?: () => void | Promise<void>;
+		refresh?: (btn: HTMLElement) => void;
+	} = {}
 ): void {
 	const toolbar = container.createDiv({ cls: 'xmind-viewer-toolbar' });
 	container.insertBefore(toolbar, viewerEl);
@@ -177,14 +193,24 @@ function createToolbar(
 	filenameEl.textContent = file.name;
 	filenameEl.title = file.path;
 
+	// Fullscreen button (thumbnail mode only): opens the same pan/zoom
+	// canvas in a near-fullscreen modal for comfortable viewing of large
+	// maps — the view counterpart to the open-externally (edit) button.
+	if (actions.fullscreen) {
+		const fullscreenBtn = toolbar.createDiv({ cls: 'xmind-viewer-open-btn' });
+		fullscreenBtn.title = t('ui.fullscreen');
+		setIcon(fullscreenBtn, 'maximize-2');
+		fullscreenBtn.addEventListener('click', () => void actions.fullscreen?.());
+	}
+
 	// Refresh button (thumbnail mode only): force re-reads the file from
 	// disk and re-renders. Created before the open button so it sits to
 	// its left.
-	if (refresh) {
+	if (actions.refresh) {
 		const btn = toolbar.createDiv({ cls: 'xmind-viewer-open-btn' });
 		btn.title = t('ui.refreshThumbnail');
 		setIcon(btn, 'refresh-cw');
-		btn.addEventListener('click', () => refresh(btn));
+		btn.addEventListener('click', () => actions.refresh?.(btn));
 	}
 
 	const openBtn = toolbar.createDiv({ cls: 'xmind-viewer-open-btn' });

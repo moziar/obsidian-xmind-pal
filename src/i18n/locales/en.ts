@@ -52,4 +52,5 @@ export default {
 	'ui.refreshThumbnail': 'Refresh thumbnail',
 	'ui.loadingMindMap': 'Loading mind map...',
 	'ui.resetView': 'Reset view',
+	'ui.fullscreen': 'Fullscreen view',
 };
