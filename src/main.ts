@@ -1,4 +1,4 @@
-import { Plugin, TFile, moment } from 'obsidian';
+import { Plugin, TFile, debounce, moment } from 'obsidian';
 import { XMindViewerSettingTab } from './settings';
 import { registerXMindCodeBlock } from './xmind-codeblock';
 import { registerXMindComment } from './xmind-comment';
@@ -42,6 +42,12 @@ interface ThumbnailCacheEntry {
 	/** Natural pixel height of the source image, used to size the <img>. */
 	height: number;
 	/**
+	 * The viewerHeight setting the canvas was drawn for. A cached entry may
+	 * only be reused when the viewer height is unchanged — reusing an entry
+	 * drawn for another height would distort the image.
+	 */
+	viewerHeight: string;
+	/**
 	 * Auto-fit shrink fraction for sparse maps (0–1 of the CSS-fit size),
 	 * derived from content.json (v = leaf rows, h = depth). null when the
 	 * map exceeds the thresholds or content.json is missing/unparsable.
@@ -57,6 +63,15 @@ export default class XMindViewerPlugin extends Plugin {
 	private readonly MAX_THUMBNAIL_CACHE = 20;
 	private preloadHandle: number | null = null;
 	private preloadIframe: HTMLIFrameElement | null = null;
+	/** Re-render callbacks of live viewer instances (code blocks + comments). */
+	private viewerRerenderers: Set<() => void> = new Set();
+	// Coalesce rapid setting changes (e.g. typing in a text field) into a
+	// single re-render pass; trailing edge only so the last value wins.
+	private readonly debouncedRerenderViewers = debounce(() => {
+		for (const rerender of [...this.viewerRerenderers]) {
+			rerender();
+		}
+	}, 500, true);
 
 	async onload() {
 		await this.loadSettings();
@@ -147,6 +162,24 @@ export default class XMindViewerPlugin extends Plugin {
 	}
 
 	/**
+	 * Register a live viewer's re-render callback. Called when settings
+	 * change so already-rendered viewers pick up the new configuration.
+	 * Returns an unregister function; the viewer must call it on unload to
+	 * avoid rendering into detached DOM.
+	 */
+	registerViewerRerender(rerender: () => void): () => void {
+		this.viewerRerenderers.add(rerender);
+		return () => {
+			this.viewerRerenderers.delete(rerender);
+		};
+	}
+
+	/** Re-render all live viewers (debounced) with the current settings. */
+	rerenderViewers(): void {
+		this.debouncedRerenderViewers();
+	}
+
+	/**
 	 * Schedule a preload of the XMind embed-viewer page during an idle slot,
 	 * so it doesn't compete with Obsidian's own startup work. Falls back to a
 	 * 2s timeout in case no idle slot arrives (e.g. busy vault on launch).
@@ -210,6 +243,7 @@ export default class XMindViewerPlugin extends Plugin {
 
 	onunload(): void {
 		this.clearPreload();
+		this.debouncedRerenderViewers.cancel();
 	}
 
 	/**
@@ -267,10 +301,11 @@ export default class XMindViewerPlugin extends Plugin {
 
 	/**
 	 * Register a freshly produced thumbnail data URI in the cache, with the
-	 * image's natural pixel dimensions and the auto-fit shrink fraction.
-	 * LRU-evicts older entries when the cap is reached.
+	 * image's natural pixel dimensions, the viewer height it was drawn for
+	 * and the auto-fit shrink fraction. LRU-evicts older entries when the
+	 * cap is reached.
 	 */
-	registerThumbnail(file: TFile, url: string, width: number, height: number, fitScale: number | null = null): void {
+	registerThumbnail(file: TFile, url: string, width: number, height: number, viewerHeight: string, fitScale: number | null = null): void {
 		// Replace any stale entry for this path (should normally be absent).
 		this.thumbnailCache.delete(file.path);
 
@@ -286,6 +321,7 @@ export default class XMindViewerPlugin extends Plugin {
 			mtime: file.stat.mtime,
 			width,
 			height,
+			viewerHeight,
 			fitScale,
 		});
 	}

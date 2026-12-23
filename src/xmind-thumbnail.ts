@@ -278,7 +278,7 @@ export function renderThumbnail(
 		// if this view is unmounted first, lookupThumbnail still validates
 		// the entry against the file's mtime before reusing it.
 		img.addEventListener('load', () => {
-			plugin.registerThumbnail(file, dataUri, img.naturalWidth, img.naturalHeight, fitScale);
+			plugin.registerThumbnail(file, dataUri, img.naturalWidth, img.naturalHeight, options.viewerHeight, fitScale);
 		}, { once: true });
 	};
 
@@ -287,7 +287,10 @@ export function renderThumbnail(
 	// Mode virtual scroller, which repeatedly unloads and reloads the same
 	// section as the user scrolls.
 	const cached = plugin.lookupThumbnail(file);
-	if (cached) {
+	// Only reuse the cached image when the viewer height matches: reusing an
+	// entry drawn for another height would render at a stale size until the
+	// slow path re-registers the entry for the current height.
+	if (cached && cached.viewerHeight === options.viewerHeight) {
 		mount(cached.url, cached.width, cached.height, cached.fitScale);
 		return () => {
 			cancelled = true;
