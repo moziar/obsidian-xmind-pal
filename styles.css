@@ -166,6 +166,19 @@
 	will-change: transform;
 }
 
+/* Reset animation: a short ease-out on the composited transform layer.
+   The is-resetting class is only attached for the reset itself, so drag
+   and wheel keep their direct, per-event transforms. */
+.xmind-viewer-thumbnail.is-resetting .xmind-viewer-pan-layer {
+	transition: transform 0.25s cubic-bezier(0, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.xmind-viewer-thumbnail.is-resetting .xmind-viewer-pan-layer {
+		transition: none;
+	}
+}
+
 /* Corner reset button: hidden at the initial fit state, fades in once the
    view has been panned or zoomed. */
 .xmind-viewer-reset-btn {

@@ -111,6 +111,35 @@ export function attachPanZoom(
 		scale = 1;
 		tx = 0;
 		ty = 0;
+		// Animate this reset with a short ease-out. The transition class is
+		// dropped when the animation ends or a new gesture starts (see
+		// takeOverFromAnimation), so drag/wheel keep their direct,
+		// per-event transforms.
+		container.addClass('is-resetting');
+		apply();
+	};
+
+	// Snap the logical state to wherever the reset animation currently
+	// renders, so a gesture started mid-animation continues from the
+	// visual position instead of jumping to the reset target.
+	const takeOverFromAnimation = (): void => {
+		if (!container.hasClass('is-resetting')) return;
+		const t = getComputedStyle(layer).transform;
+		if (t === 'none') {
+			scale = 1;
+			tx = 0;
+			ty = 0;
+		} else {
+			const m = new DOMMatrixReadOnly(t);
+			scale = m.a;
+			tx = m.e;
+			ty = m.f;
+		}
+		container.removeClass('is-resetting');
+		// Write the snapped state back immediately: removing the transition
+		// class makes the computed transform snap to the (stale) inline
+		// style on the next frame, which would visually jump. Applying in
+		// the same tick keeps the rendered position continuous.
 		apply();
 	};
 
@@ -148,6 +177,8 @@ export function attachPanZoom(
 		if (e.button !== 0 && e.button !== 2) return;
 		// One gesture at a time — don't clobber an active pan.
 		if (pointerId !== null) return;
+		// A gesture takes over from a possibly running reset animation.
+		takeOverFromAnimation();
 		pointerId = e.pointerId;
 		startX = e.clientX;
 		startY = e.clientY;
@@ -220,6 +251,8 @@ export function attachPanZoom(
 		if (!(e.ctrlKey || e.metaKey) || !e.deltaY) return;
 		// Must preventDefault or the browser/Obsidian page-zooms instead.
 		e.preventDefault();
+		// Zooming is continuous; it must not inherit a reset's transition.
+		takeOverFromAnimation();
 		zoomAt(e.clientX, e.clientY, scale * Math.exp(-e.deltaY * ZOOM_SPEED));
 	};
 
@@ -233,6 +266,13 @@ export function attachPanZoom(
 		e.preventDefault();
 	};
 
+	// Drop the reset transition class once the animation has finished, so
+	// it never lingers onto a later transform change (e.g. the first wheel
+	// step after a reset that had nothing to animate).
+	const onTransitionEnd = (e: TransitionEvent): void => {
+		if (e.propertyName === 'transform') container.removeClass('is-resetting');
+	};
+
 	const controller = new AbortController();
 	const { signal } = controller;
 	container.addEventListener('wheel', onWheel, { passive: false, signal });
@@ -244,6 +284,7 @@ export function attachPanZoom(
 	container.addEventListener('contextmenu', onContextMenu, { signal });
 	container.addEventListener('dblclick', onDblClick, { signal });
 	img.addEventListener('dragstart', onDragStart, { signal });
+	layer.addEventListener('transitionend', onTransitionEnd, { signal });
 	resetBtn.addEventListener('click', onResetClick, { signal });
 
 	return () => controller.abort();
