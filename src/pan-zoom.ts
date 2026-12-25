@@ -16,9 +16,6 @@ interface FitMeasure {
 	/** Layout (unscaled) size of the image at scale 1. */
 	w: number;
 	h: number;
-	/** Flex-centering offset of the unscaled image inside the viewport. */
-	bx: number;
-	by: number;
 }
 
 /**
@@ -86,24 +83,28 @@ export function attachPanZoom(
 		const w = img.offsetWidth;
 		const h = img.offsetHeight;
 		if (!w || !h) return null;
-		const cw = container.clientWidth;
-		const ch = container.clientHeight;
-		fit = { w, h, bx: (cw - w) / 2, by: (ch - h) / 2 };
-		return fit;
+		return { w, h };
 	};
 
 	const zoomAt = (clientX: number, clientY: number, nextScale: number): void => {
-		const f = measureFit();
-		if (!f) return;
+		fit = measureFit();
+		if (!fit) return;
 		const rect = container.getBoundingClientRect();
 		const cx = clientX - rect.left;
 		const cy = clientY - rect.top;
 		// Keep the image point under the cursor fixed while the scale changes.
-		const ux = (cx - f.bx - tx) / scale;
-		const uy = (cy - f.by - ty) / scale;
+		// The transform scales the whole pan layer (origin 0 0), so the
+		// image's flex-centering offset scales along with it and cancels out
+		// of the anchor equation — the anchor involves only the cursor and
+		// the current translate/scale. Derivation: an image point u renders
+		// at t + s·(b + u); solving for the translate t' that keeps the
+		// cursor's image point fixed at the new scale s' gives
+		// t' = c + (s'/s)·(t − c), with no b term.
+		const prevScale = scale;
 		scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, nextScale));
-		tx = cx - f.bx - ux * scale;
-		ty = cy - f.by - uy * scale;
+		const ratio = scale / prevScale;
+		tx = cx + ratio * (tx - cx);
+		ty = cy + ratio * (ty - cy);
 		apply();
 	};
 
