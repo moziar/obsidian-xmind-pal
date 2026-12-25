@@ -249,6 +249,16 @@
 	max-height: 100%;
 }
 
+/* Some themes style preview images with a box-shadow/border. Reset them
+   with extra specificity (.xmind-viewer-thumbnail-img, 0,2,0) so the
+   compound selector reliably outranks theme rules like
+   `.markdown-preview-view img` (0,1,1) regardless of load order. */
+.xmind-viewer-pan-layer > .xmind-viewer-thumbnail-img {
+	box-shadow: none;
+	border: none;
+	border-radius: 0;
+}
+
 /* Fullscreen viewer modal: gives the same pan/zoom canvas the whole
    viewport. The inline cursor hint (grab) applies here too. */
 .xmind-fullscreen-modal {
