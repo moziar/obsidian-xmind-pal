@@ -73,9 +73,12 @@ export class XMindViewerSettingTab extends PluginSettingTab {
 				name: t('settings.viewerHeight.name'),
 				desc: t('settings.viewerHeight.desc'),
 				control: {
-					type: 'text',
+					type: 'slider',
 					key: 'viewerHeight',
-					placeholder: t('settings.viewerHeight.placeholder'),
+					min: 200,
+					max: 700,
+					step: 50,
+					defaultValue: 500,
 				},
 			},
 			{

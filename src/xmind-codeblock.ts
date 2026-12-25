@@ -119,7 +119,7 @@ export async function processXMindBlock(
 
 		// Online mode: create a fixed-height wrapper so the loading overlay and iframe share the same box.
 		const wrapper = viewerEl.createDiv({ cls: 'xmind-viewer-online-wrapper' });
-		wrapper.style.height = plugin.settings.viewerHeight;
+		wrapper.style.height = `${plugin.settings.viewerHeight}px`;
 
 		const loadingEl = createLoadingPlaceholder();
 		wrapper.appendChild(loadingEl);

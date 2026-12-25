@@ -8,7 +8,7 @@ export interface XMindViewerSettings {
 	defaultProperty: string;
 	renderMode: 'online' | 'thumbnail';
 	region: 'global' | 'cn';
-	viewerHeight: string;
+	viewerHeight: number;
 	showToolbar: boolean;
 	doubleClickOpen: boolean;
 	autoFitSparse: boolean;
@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: XMindViewerSettings = {
 	defaultProperty: 'xmind',
 	renderMode: 'thumbnail',
 	region: 'global',
-	viewerHeight: '500px',
+	viewerHeight: 500,
 	showToolbar: true,
 	doubleClickOpen: true,
 	autoFitSparse: true,
@@ -46,7 +46,7 @@ interface ThumbnailCacheEntry {
 	 * only be reused when the viewer height is unchanged — reusing an entry
 	 * drawn for another height would distort the image.
 	 */
-	viewerHeight: string;
+	viewerHeight: number;
 	/**
 	 * Auto-fit shrink fraction for sparse maps (0–1 of the CSS-fit size),
 	 * derived from content.json (v = leaf rows, h = depth). null when the
@@ -141,6 +141,12 @@ export default class XMindViewerPlugin extends Plugin {
 
 	async loadSettings() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData()) as XMindViewerSettings;
+		// Migration: viewerHeight was a CSS string ('500px') before the slider
+		// control; coerce legacy values to a plain number within range.
+		if (typeof this.settings.viewerHeight === 'string') {
+			this.settings.viewerHeight = parseInt(this.settings.viewerHeight, 10) || DEFAULT_SETTINGS.viewerHeight;
+		}
+		this.settings.viewerHeight = Math.min(700, Math.max(200, this.settings.viewerHeight));
 	}
 
 	async saveSettings() {
@@ -305,7 +311,7 @@ export default class XMindViewerPlugin extends Plugin {
 	 * and the auto-fit shrink fraction. LRU-evicts older entries when the
 	 * cap is reached.
 	 */
-	registerThumbnail(file: TFile, url: string, width: number, height: number, viewerHeight: string, fitScale: number | null = null): void {
+	registerThumbnail(file: TFile, url: string, width: number, height: number, viewerHeight: number, fitScale: number | null = null): void {
 		// Replace any stale entry for this path (should normally be absent).
 		this.thumbnailCache.delete(file.path);
 

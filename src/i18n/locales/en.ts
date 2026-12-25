@@ -24,8 +24,7 @@ export default {
 	'settings.preloadViewer.desc': 'Load the Xmind embed page in the background at startup so the first preview opens faster. Only effective in online mode.',
 
 	'settings.viewerHeight.name': 'Viewer height',
-	'settings.viewerHeight.desc': 'CSS height for the embedded viewer.',
-	'settings.viewerHeight.placeholder': '500px',
+	'settings.viewerHeight.desc': 'CSS height for the embedded viewer (200–700px).',
 
 	'settings.autoFitSparse.name': 'Auto-fit sparse thumbnails',
 	'settings.autoFitSparse.desc': 'Shrink thumbnails of sparse mind maps so their font size stays harmonious with the note body. Only effective in thumbnail mode.',

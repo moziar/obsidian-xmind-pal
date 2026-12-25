@@ -149,7 +149,7 @@ function extractThumbnail(
 }
 
 export interface ThumbnailRenderOptions {
-	viewerHeight: string;
+	viewerHeight: number;
 	/**
 	 * File name to display in Obsidian's image Lightbox (v1.13.4+).
 	 * The `.xmind` extension is stripped automatically.
@@ -258,7 +258,7 @@ export function renderThumbnail(
 ): () => void {
 	const container = createDiv();
 	container.className = 'xmind-viewer-thumbnail';
-	container.style.height = options.viewerHeight;
+	container.style.height = `${options.viewerHeight}px`;
 	el.appendChild(container);
 
 	let cancelled = false;
