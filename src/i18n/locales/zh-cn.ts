@@ -24,14 +24,16 @@ export default {
 	'settings.preloadViewer.desc': '在启动时后台加载 Xmind 嵌入页面，让首次预览打开更快。仅在线模式下有效。',
 
 	'settings.viewerHeight.name': '查看器高度',
-	'settings.viewerHeight.desc': '嵌入查看器的 CSS 高度。',
-	'settings.viewerHeight.placeholder': '500px',
+	'settings.viewerHeight.desc': '嵌入查看器的 CSS 高度（200–700px）。',
 
 	'settings.autoFitSparse.name': '缩略图自动缩放',
 	'settings.autoFitSparse.desc': '自动缩小内容稀疏的缩略图，使图内字体与笔记正文大小协调。仅缩略图模式下有效。',
 
 	'settings.showToolbar.name': '显示工具栏',
 	'settings.showToolbar.desc': '在查看器上方显示工具栏，包含文件名和外部打开按钮。',
+	'settings.showToolbar.hidden': '隐藏',
+	'settings.showToolbar.always': '始终显示',
+	'settings.showToolbar.hover': '悬停时显示',
 
 	'settings.doubleClickOpen.name': '双击打开',
 	'settings.doubleClickOpen.desc': '双击工具栏区域以默认应用程序打开 xmind 文件。',

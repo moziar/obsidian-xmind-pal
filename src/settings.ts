@@ -73,9 +73,12 @@ export class XMindViewerSettingTab extends PluginSettingTab {
 				name: t('settings.viewerHeight.name'),
 				desc: t('settings.viewerHeight.desc'),
 				control: {
-					type: 'text',
+					type: 'slider',
 					key: 'viewerHeight',
-					placeholder: t('settings.viewerHeight.placeholder'),
+					min: 200,
+					max: 700,
+					step: 50,
+					defaultValue: 500,
 				},
 			},
 			{
@@ -91,14 +94,19 @@ export class XMindViewerSettingTab extends PluginSettingTab {
 				name: t('settings.showToolbar.name'),
 				desc: t('settings.showToolbar.desc'),
 				control: {
-					type: 'toggle',
+					type: 'dropdown',
 					key: 'showToolbar',
+					options: {
+						hidden: t('settings.showToolbar.hidden'),
+						always: t('settings.showToolbar.always'),
+						hover: t('settings.showToolbar.hover'),
+					},
 				},
 			},
 			{
 				name: t('settings.doubleClickOpen.name'),
 				desc: t('settings.doubleClickOpen.desc'),
-				visible: () => this.plugin.settings.showToolbar,
+				visible: () => this.plugin.settings.showToolbar === 'always',
 				control: {
 					type: 'toggle',
 					key: 'doubleClickOpen',

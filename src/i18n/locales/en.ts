@@ -24,14 +24,16 @@ export default {
 	'settings.preloadViewer.desc': 'Load the Xmind embed page in the background at startup so the first preview opens faster. Only effective in online mode.',
 
 	'settings.viewerHeight.name': 'Viewer height',
-	'settings.viewerHeight.desc': 'CSS height for the embedded viewer.',
-	'settings.viewerHeight.placeholder': '500px',
+	'settings.viewerHeight.desc': 'CSS height for the embedded viewer (200–700px).',
 
 	'settings.autoFitSparse.name': 'Auto-fit sparse thumbnails',
 	'settings.autoFitSparse.desc': 'Shrink thumbnails of sparse mind maps so their font size stays harmonious with the note body. Only effective in thumbnail mode.',
 
 	'settings.showToolbar.name': 'Show toolbar',
 	'settings.showToolbar.desc': 'Display a toolbar above the viewer with the file name and an open-externally button.',
+	'settings.showToolbar.hidden': 'Hidden',
+	'settings.showToolbar.always': 'Always shown',
+	'settings.showToolbar.hover': 'Shown on hover',
 
 	'settings.doubleClickOpen.name': 'Double-click to open',
 	'settings.doubleClickOpen.desc': 'Double-click the toolbar area to open the xmind file with the default application.',

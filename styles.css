@@ -17,12 +17,37 @@
 	border-bottom: none;
 }
 
-.xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-online-wrapper,
-.xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-online-wrapper > iframe,
-.xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-loading,
-.xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-thumbnail {
+/* Flatten the viewer's top corners when a toolbar row sits above it
+   (always-shown mode). In hover mode the toolbar overlays the viewer, so
+   the viewer keeps its full rounded corners. */
+.xmind-viewer-container:not(.xmind-toolbar-hover) .xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-online-wrapper,
+.xmind-viewer-container:not(.xmind-toolbar-hover) .xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-online-wrapper > iframe,
+.xmind-viewer-container:not(.xmind-toolbar-hover) .xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-loading,
+.xmind-viewer-container:not(.xmind-toolbar-hover) .xmind-viewer-toolbar + .xmind-viewer-content .xmind-viewer-thumbnail {
 	border-top-left-radius: 0;
 	border-top-right-radius: 0;
+}
+
+/* Hover mode: the toolbar floats over the viewer instead of occupying
+   layout space — the hidden state gives all vertical space to the
+   thumbnail, and the shown state overlays it without pushing content
+   down. */
+.xmind-viewer-container.xmind-toolbar-hover {
+	position: relative;
+}
+
+.xmind-viewer-container.xmind-toolbar-hover .xmind-viewer-toolbar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 2;
+	opacity: 0;
+	transition: opacity 150ms ease-out;
+}
+
+.xmind-viewer-container.xmind-toolbar-hover:hover .xmind-viewer-toolbar {
+	opacity: 1;
 }
 
 .xmind-viewer-filename {
@@ -33,6 +58,12 @@
 	white-space: nowrap;
 	font-size: var(--font-ui-small);
 	color: var(--text-normal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.xmind-viewer-container.xmind-toolbar-hover .xmind-viewer-toolbar {
+		transition: none;
+	}
 }
 
 .xmind-viewer-open-btn {

@@ -12,7 +12,7 @@ export function renderOnline(
 		region: settings.region,
 		styles: {
 			width: '100%',
-			height: settings.viewerHeight,
+			height: `${settings.viewerHeight}px`,
 		},
 	});
 

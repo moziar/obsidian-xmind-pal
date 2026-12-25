@@ -110,16 +110,19 @@ export async function processXMindBlock(
 
 	// Create toolbar if enabled
 	const viewerEl = container.createDiv({ cls: 'xmind-viewer-content' });
+	// Hover mode: the toolbar occupies its layout space but fades in only
+	// while the pointer is over the viewer (see styles.css).
+	container.toggleClass('xmind-toolbar-hover', plugin.settings.showToolbar === 'hover');
 
 	// Render
 	if (plugin.settings.renderMode === 'online') {
-		if (plugin.settings.showToolbar) {
+		if (plugin.settings.showToolbar !== 'hidden') {
 			createToolbar(plugin, container, file, viewerEl);
 		}
 
 		// Online mode: create a fixed-height wrapper so the loading overlay and iframe share the same box.
 		const wrapper = viewerEl.createDiv({ cls: 'xmind-viewer-online-wrapper' });
-		wrapper.style.height = plugin.settings.viewerHeight;
+		wrapper.style.height = `${plugin.settings.viewerHeight}px`;
 
 		const loadingEl = createLoadingPlaceholder();
 		wrapper.appendChild(loadingEl);
@@ -142,7 +145,7 @@ export async function processXMindBlock(
 				new Notice(t('error.thumbnailFailed', { message: e instanceof Error ? e.message : String(e) }));
 			}
 		};
-		if (plugin.settings.showToolbar) {
+		if (plugin.settings.showToolbar !== 'hidden') {
 			createToolbar(plugin, container, file, viewerEl, { refresh, fullscreen: openFullscreen });
 		}
 
@@ -241,7 +244,12 @@ function createToolbar(
 		openWithDefaultApp(plugin, file);
 	});
 
-	if (plugin.settings.doubleClickOpen) {
+	// Double-click to open is only available in always-shown mode: in hover
+	// mode the toolbar floats over the canvas, so a double-click on the
+	// covered canvas region must keep the pan/zoom reset semantics instead
+	// of silently switching between reveal and reset depending on hover
+	// state.
+	if (plugin.settings.doubleClickOpen && plugin.settings.showToolbar === 'always') {
 		toolbar.addEventListener('dblclick', (e) => {
 			// The dblclick-to-open gesture targets the toolbar's empty
 			// space (filename area). Double-clicking a toolbar button —
