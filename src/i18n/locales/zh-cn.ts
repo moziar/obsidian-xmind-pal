@@ -31,6 +31,9 @@ export default {
 
 	'settings.showToolbar.name': '显示工具栏',
 	'settings.showToolbar.desc': '在查看器上方显示工具栏，包含文件名和外部打开按钮。',
+	'settings.showToolbar.hidden': '隐藏',
+	'settings.showToolbar.always': '始终显示',
+	'settings.showToolbar.hover': '悬停时显示',
 
 	'settings.doubleClickOpen.name': '双击打开',
 	'settings.doubleClickOpen.desc': '双击工具栏区域以默认应用程序打开 xmind 文件。',

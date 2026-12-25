@@ -31,6 +31,9 @@ export default {
 
 	'settings.showToolbar.name': 'Show toolbar',
 	'settings.showToolbar.desc': 'Display a toolbar above the viewer with the file name and an open-externally button.',
+	'settings.showToolbar.hidden': 'Hidden',
+	'settings.showToolbar.always': 'Always shown',
+	'settings.showToolbar.hover': 'Shown on hover',
 
 	'settings.doubleClickOpen.name': 'Double-click to open',
 	'settings.doubleClickOpen.desc': 'Double-click the toolbar area to open the xmind file with the default application.',

@@ -9,7 +9,7 @@ export interface XMindViewerSettings {
 	renderMode: 'online' | 'thumbnail';
 	region: 'global' | 'cn';
 	viewerHeight: number;
-	showToolbar: boolean;
+	showToolbar: 'hidden' | 'always' | 'hover';
 	doubleClickOpen: boolean;
 	autoFitSparse: boolean;
 	language: 'auto' | 'en' | 'zh';
@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS: XMindViewerSettings = {
 	renderMode: 'thumbnail',
 	region: 'global',
 	viewerHeight: 500,
-	showToolbar: true,
+	showToolbar: 'always',
 	doubleClickOpen: true,
 	autoFitSparse: true,
 	language: 'auto',
@@ -147,6 +147,11 @@ export default class XMindViewerPlugin extends Plugin {
 			this.settings.viewerHeight = parseInt(this.settings.viewerHeight, 10) || DEFAULT_SETTINGS.viewerHeight;
 		}
 		this.settings.viewerHeight = Math.min(700, Math.max(200, this.settings.viewerHeight));
+		// Migration: showToolbar was a boolean toggle before the dropdown;
+		// map true → always, false → hidden.
+		if (typeof this.settings.showToolbar === 'boolean') {
+			this.settings.showToolbar = this.settings.showToolbar ? 'always' : 'hidden';
+		}
 	}
 
 	async saveSettings() {
