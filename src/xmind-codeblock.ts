@@ -51,8 +51,27 @@ export async function processXMindBlock(
 	setCleanup: (makeCleanup: () => (() => void)) => void,
 	isStale?: () => boolean
 ): Promise<void> {
-	const content = source.trim();
 	const sourcePath = ctx.sourcePath;
+
+	// Split the block source into per-block parameters and the file source.
+	// `height: N` overrides the global viewer height for this embed only.
+	// The match is unanchored so it also works inline — e.g. single-line
+	// comments like `%%xmind-pal ![[a.xmind]] height: 200%%` — and the
+	// matched fragment is stripped from the line before it re-joins the
+	// file source (property:/file:/link/bare property name).
+	let heightOverride: number | null = null;
+	const sourceLines: string[] = [];
+	for (const rawLine of source.split('\n')) {
+		let line = rawLine.trim();
+		const heightMatch = line.match(/\bheight:\s*(\S+)/i);
+		if (heightMatch) {
+			heightOverride = parseBlockHeight(heightMatch[1]);
+			line = line.replace(heightMatch[0], '').trim();
+			if (!line) continue;
+		}
+		sourceLines.push(line);
+	}
+	const content = sourceLines.join('\n').trim();
 
 	// Determine the file link source
 	let fileLink: string | null = null;
@@ -108,6 +127,9 @@ export async function processXMindBlock(
 	// from painting duplicate content into the container.
 	if (isStale?.()) return;
 
+	// Per-block `height: N` wins over the global setting.
+	const viewerHeight = heightOverride ?? plugin.settings.viewerHeight;
+
 	// Create toolbar if enabled
 	const viewerEl = container.createDiv({ cls: 'xmind-viewer-content' });
 	// Hover mode: the toolbar occupies its layout space but fades in only
@@ -122,11 +144,11 @@ export async function processXMindBlock(
 
 		// Online mode: create a fixed-height wrapper so the loading overlay and iframe share the same box.
 		const wrapper = viewerEl.createDiv({ cls: 'xmind-viewer-online-wrapper' });
-		wrapper.style.height = `${plugin.settings.viewerHeight}px`;
+		wrapper.style.height = `${viewerHeight}px`;
 
 		const loadingEl = createLoadingPlaceholder();
 		wrapper.appendChild(loadingEl);
-		setCleanup(() => renderOnline(wrapper, fileData, plugin.settings, loadingEl));
+		setCleanup(() => renderOnline(wrapper, fileData, { ...plugin.settings, viewerHeight }, loadingEl));
 	} else {
 		// Thumbnail mode (default): render the XMind-generated preview image.
 		// Faster than iframe, fully native XMind fidelity, with a pan/zoom
@@ -135,7 +157,7 @@ export async function processXMindBlock(
 		// The toolbar gets a refresh button that force re-reads the file from
 		// disk and re-renders, plus a fullscreen button that opens the same
 		// canvas in a near-fullscreen modal.
-		const refresh = createThumbnailRefresh(plugin, file, viewerEl, setCleanup);
+		const refresh = createThumbnailRefresh(plugin, file, viewerEl, viewerHeight, setCleanup);
 		const openFullscreen = async (): Promise<void> => {
 			try {
 				const entry = await getThumbnailEntry(plugin, file, fileData);
@@ -149,7 +171,7 @@ export async function processXMindBlock(
 			createToolbar(plugin, container, file, viewerEl, { refresh, fullscreen: openFullscreen });
 		}
 
-		setCleanup(() => renderThumbnail(viewerEl, file, fileData, plugin, { viewerHeight: plugin.settings.viewerHeight, fileName: file.name }));
+		setCleanup(() => renderThumbnail(viewerEl, file, fileData, plugin, { viewerHeight, fileName: file.name }));
 	}
 }
 
@@ -279,6 +301,7 @@ function createThumbnailRefresh(
 	plugin: XMindViewerPlugin,
 	file: TFile,
 	viewerEl: HTMLElement,
+	viewerHeight: number,
 	setCleanup: (makeCleanup: () => (() => void)) => void
 ): (btn: HTMLElement) => void {
 	let spinningBtn: HTMLElement | null = null;
@@ -319,7 +342,7 @@ function createThumbnailRefresh(
 			if (!viewerEl.isConnected) return;
 			plugin.invalidateThumbnail(file.path);
 			setCleanup(() => renderThumbnail(viewerEl, file, freshData, plugin, {
-				viewerHeight: plugin.settings.viewerHeight,
+				viewerHeight,
 				fileName: file.name,
 			}));
 		} catch (e) {
@@ -362,6 +385,25 @@ function openWithDefaultApp(plugin: XMindViewerPlugin, file: TFile): void {
 export function showError(container: HTMLElement, message: string): void {
 	const errorEl = container.createDiv({ cls: 'xmind-viewer-error' });
 	errorEl.textContent = message;
+}
+
+// Block-level height overrides a wider range than the global slider (200–700)
+// so a single embed can go notably smaller or larger without touching settings.
+const BLOCK_HEIGHT_MIN = 100;
+const BLOCK_HEIGHT_MAX = 2000;
+
+/**
+ * Parse the value of a block-level `height:` line. Returns null on invalid
+ * input (caller falls back to the global setting); valid values are clamped
+ * to BLOCK_HEIGHT_MIN–BLOCK_HEIGHT_MAX.
+ */
+function parseBlockHeight(raw: string): number | null {
+	const value = Number(raw);
+	if (raw === '' || !Number.isFinite(value) || value <= 0) {
+		console.warn(`xmind-pal: invalid block height "${raw}", falling back to the global setting`);
+		return null;
+	}
+	return Math.round(Math.min(BLOCK_HEIGHT_MAX, Math.max(BLOCK_HEIGHT_MIN, value)));
 }
 
 function createLoadingPlaceholder(): HTMLElement {
