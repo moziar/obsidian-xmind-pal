@@ -2,6 +2,7 @@ import { Plugin, TFile, debounce, moment } from 'obsidian';
 import { XMindViewerSettingTab } from './settings';
 import { registerXMindCodeBlock } from './xmind-codeblock';
 import { registerXMindComment } from './xmind-comment';
+import { MapMetrics } from './xmind-scale';
 import { setLocale, t } from './i18n';
 
 export interface XMindViewerSettings {
@@ -42,17 +43,15 @@ interface ThumbnailCacheEntry {
 	/** Natural pixel height of the source image, used to size the <img>. */
 	height: number;
 	/**
-	 * The viewerHeight setting the canvas was drawn for. A cached entry may
-	 * only be reused when the viewer height is unchanged — reusing an entry
-	 * drawn for another height would distort the image.
+	 * Per-map scaling inputs (pixel-measured content bbox + root text glyph
+	 * height plus content.json counts). The shrink fractions are computed
+	 * from these at render time, so a cached entry is reusable at any viewer
+	 * height.
 	 */
-	viewerHeight: number;
-	/**
-	 * Auto-fit shrink fraction for sparse maps (0–1 of the CSS-fit size),
-	 * derived from content.json (v = leaf rows, h = depth). null when the
-	 * map exceeds the thresholds or content.json is missing/unparsable.
-	 */
-	fitScale: number | null;
+	bboxH: number | null;
+	rootGlyphH: number | null;
+	rows: number | null;
+	depth: number | null;
 }
 
 export default class XMindViewerPlugin extends Plugin {
@@ -312,11 +311,16 @@ export default class XMindViewerPlugin extends Plugin {
 
 	/**
 	 * Register a freshly produced thumbnail data URI in the cache, with the
-	 * image's natural pixel dimensions, the viewer height it was drawn for
-	 * and the auto-fit shrink fraction. LRU-evicts older entries when the
-	 * cap is reached.
+	 * image's natural pixel dimensions and the per-map scaling metrics.
+	 * LRU-evicts older entries when the cap is reached.
 	 */
-	registerThumbnail(file: TFile, url: string, width: number, height: number, viewerHeight: number, fitScale: number | null = null): void {
+	registerThumbnail(
+		file: TFile,
+		url: string,
+		width: number,
+		height: number,
+		metrics: MapMetrics
+	): void {
 		// Replace any stale entry for this path (should normally be absent).
 		this.thumbnailCache.delete(file.path);
 
@@ -332,8 +336,10 @@ export default class XMindViewerPlugin extends Plugin {
 			mtime: file.stat.mtime,
 			width,
 			height,
-			viewerHeight,
-			fitScale,
+			bboxH: metrics.bboxH,
+			rootGlyphH: metrics.rootGlyphH,
+			rows: metrics.rows,
+			depth: metrics.depth,
 		});
 	}
 

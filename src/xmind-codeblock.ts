@@ -161,7 +161,11 @@ export async function processXMindBlock(
 		const openFullscreen = async (): Promise<void> => {
 			try {
 				const entry = await getThumbnailEntry(plugin, file, fileData);
-				new FullscreenThumbnailModal(plugin.app, entry, file.name).open();
+				// The fullscreen shrink is part of the auto-fit feature: with
+				// autoFitSparse off, dense and sparse maps alike fill the
+				// canvas. The modal computes the contain size from its own
+				// measured canvas, so no scale is precomputed here.
+				new FullscreenThumbnailModal(plugin.app, entry, file.name, plugin.settings.autoFitSparse).open();
 			} catch (e) {
 				console.error('xmind-pal: fullscreen open failed', e);
 				new Notice(t('error.thumbnailFailed', { message: e instanceof Error ? e.message : String(e) }));
