@@ -296,8 +296,7 @@ export default class XMindViewerPlugin extends Plugin {
 	 *
 	 * The cache stores data URIs (not blob URLs), so there is no lifecycle
 	 * management needed — data URIs are self-contained strings that never
-	 * expire. This is critical for Obsidian's image Lightbox, which creates
-	 * a new <img> and re-loads the same src when the user clicks.
+	 * expire, and later re-renders can reuse the same src as-is.
 	 */
 	lookupThumbnail(file: TFile): ThumbnailCacheEntry | null {
 		const entry = this.thumbnailCache.get(file.path);

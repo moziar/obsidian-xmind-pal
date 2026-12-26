@@ -35,8 +35,9 @@ const CONTENT_JSON_PATH = 'content.json';
  *
  * The async `unzip` variant is used (not `unzipSync`) so decompression runs
  * in a Web Worker and never blocks the main thread. The PNG bbox measurement
- * likewise inflates in the worker; only the unfilter/scan runs on the main
- * thread (once per file — results are cached with the thumbnail).
+ * likewise inflates off the main thread (native DecompressionStream); only
+ * the unfilter/scan runs on the main thread (once per file — results are
+ * cached with the thumbnail).
  */
 async function extractThumbnail(
 	fileData: ArrayBuffer
@@ -75,7 +76,7 @@ async function extractThumbnail(
 export interface ThumbnailRenderOptions {
 	viewerHeight: number;
 	/**
-	 * File name to display in Obsidian's image Lightbox (v1.13.4+).
+	 * File name used as the image's alt text.
 	 * The `.xmind` extension is stripped automatically.
 	 */
 	fileName: string;
@@ -85,10 +86,10 @@ export interface ThumbnailRenderOptions {
  * Encode raw image bytes as a base64 data URI.
  *
  * The data URI serves double duty: it is the displayed <img> src AND the
- * cached URL that Obsidian's image Lightbox re-loads when the user clicks.
+ * cached URL that later re-renders reuse (skipping the unzip pipeline).
  * Data URIs are self-contained and never expire (unlike blob URLs, which
- * can be revoked before the Lightbox opens), so no lifecycle management is
- * needed beyond the plugin's LRU cache.
+ * can be revoked), so no lifecycle management is needed beyond the plugin's
+ * LRU cache.
  */
 function bytesToDataUri(bytes: Uint8Array, mime: string): string {
 	let binary = '';
@@ -116,8 +117,8 @@ export function createThumbnailImg(
 	naturalHeight: number
 ): HTMLImageElement {
 	const img = createEl('img');
-	// Use the xmind file name (without extension) as alt text so
-	// Obsidian's image Lightbox (v1.13.4+) displays it as the title.
+	// Use the xmind file name (without extension) as alt text for
+	// accessibility.
 	img.alt = fileName.replace(/\.xmind$/i, '');
 	img.className = 'xmind-viewer-thumbnail-img';
 	if (naturalWidth > 0 && naturalHeight > 0) {
@@ -172,8 +173,8 @@ export async function getThumbnailEntry(
  *
  * The thumbnail fills the container (height = `options.viewerHeight`) via
  * CSS fit (`max-width`/`max-height` 100%); `attachPanZoom` adds drag-to-pan,
- * Ctrl/Cmd+wheel zoom and a reset control on top of it, while a plain click
- * still opens Obsidian's built-in image Lightbox.
+ * Ctrl/Cmd+wheel zoom and a reset control on top of it (plain clicks are
+ * consumed so panning never mis-triggers native embed behavior).
  *
  * Auto-fit (when `autoFitSparse` is on): sparse maps are shrunk so the root
  * node's glyph height matches the note's h2 — an absolute target, so the

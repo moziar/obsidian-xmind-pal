@@ -16,9 +16,11 @@
  *
  * Inline, G is the note's h2 glyph height (root text aligns with body
  * headings, an absolute target independent of the embed height). Fullscreen,
- * G is proportional to the image height (μ), which cancels the fit scale:
- * the fullscreen shrink depends only on the map's own internal scale, so it
- * is window-independent while the absolute size still follows the window.
+ * G is proportional to the image height — the measured root glyph height
+ * when the pixel scan found the root text, else the row-based estimate —
+ * which cancels the fit scale: the fullscreen shrink depends only on the
+ * map's own internal scale, so it is window-independent while the absolute
+ * size still follows the window.
  */
 
 /** Root glyph height as a fraction of the visual row height (image px). Measured 0.36–0.47 across default-theme test maps; median 0.41. */
@@ -26,8 +28,8 @@ const ROOT_GLYPH_ROW_RATIO = 0.41;
 
 /**
  * Fullscreen target row height (image px) at the reference canvas height.
- * μ = φ × content height (~1193px) / 12 rows → the fill transition lands at
- * roughly 12 leaf rows: fewer rows shrink so the root glyph stays around
+ * φ × content height (~1193px) / 12 rows ≈ 41px → the fill transition lands
+ * at roughly 12 leaf rows: fewer rows shrink so the root glyph stays around
  * heading-1 size, more rows fill the canvas completely.
  */
 const FULLSCREEN_ROW_TARGET_PX = 41;
@@ -42,7 +44,7 @@ const FULLSCREEN_ROW_TARGET_PX = 41;
  */
 const FULLSCREEN_ROOT_GLYPH_TARGET_PX = 36;
 
-/** Thumbnail canvas height the fullscreen target was calibrated against; μ scales with the real image height for robustness. */
+/** Thumbnail canvas height the fullscreen targets were calibrated against; the targets scale with the real image height for robustness. */
 const REFERENCE_CANVAS_HEIGHT = 1300;
 
 /** Glyph height ≈ 0.8 × CSS font size (mixed CJK/Latin); cancels out when comparing same-font text. */
@@ -66,9 +68,9 @@ export interface MapMetrics {
 	bboxH: number | null;
 	/**
 	 * Measured root text glyph height (px): inside the tallest solid root
-	 * box, the tallest band of white-text rows; for borderless/text roots the
-	 * glyph band itself. Null when not measurable — the fullscreen criterion
-	 * then falls back to the row-based estimate.
+	 * box, the tallest band of white-text rows. Null when not measurable
+	 * (JPEG thumbnails, borderless roots, decode failure) — the fullscreen
+	 * criterion then falls back to the row-based estimate.
 	 */
 	rootGlyphH: number | null;
 	/** Leaf-row count from content.json (balanced maps: taller side); null when missing. */
@@ -581,9 +583,9 @@ export function computeInlineShrink(
  * own internal scale — identical across window sizes, with the absolute size
  * following the window through the contain fit.
  *
- * When the pixel scan found the root's solid box, the criterion is the root
- * box height itself (it measures what actually looks oversized); otherwise
- * it falls back to the row-based estimate via φ.
+ * When the pixel scan measured the root's text glyphs, the criterion
+ * normalizes them to ≈heading-1 size (FULLSCREEN_ROOT_GLYPH_TARGET_PX);
+ * otherwise it falls back to the row-based estimate via φ.
  */
 export function computeFullscreenShrink(metrics: MapMetrics, imgH: number): number | null {
 	const scale = imgH > 0 ? imgH / REFERENCE_CANVAS_HEIGHT : 1;
