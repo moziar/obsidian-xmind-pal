@@ -1,5 +1,47 @@
 /* xmind pal Plugin Styles */
 
+/* Live Preview embed-block integration -------------------------------------
+   Obsidian wraps ```xmind-pal code blocks in a native embed block
+   (`.cm-embed-block`) that adds three pieces of chrome around the widget:
+   an 8px inline-formatting gap above and below it, an image-style caption
+   strip fed by the thumbnail's alt text (duplicating the toolbar filename),
+   and `cursor: text` on hover. The hover ring (box-shadow) and the
+   edit-source pencil button stay — they are native embed affordances. */
+
+/* Collapse the embed block's internal spacing so the widget — and with it
+   the toolbar — sits flush against the hover ring. The gap comes from the
+   container's own 0.5em vertical margin (designed for Reading Mode flow)
+   collapsing through Obsidian's widget wrapper; zero it inside embed
+   blocks, where the surrounding spacing is native embed chrome. */
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-lang-xmind-pal .xmind-viewer-container {
+	margin: 0;
+}
+
+/* Hide the alt-text caption strip: the toolbar already shows the file name,
+   and Reading Mode never renders one, so the strip is pure duplication. */
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-lang-xmind-pal .image-caption {
+	display: none;
+}
+
+/* The native hover rule sets `cursor: text` (a code-block editing
+   affordance); the viewer is a pan/zoom canvas, not editable text. The
+   extra class out-specifies the native `:not(...):hover` selector so the
+   override wins the cascade. */
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-preview-code-block.cm-lang-xmind-pal:hover {
+	cursor: default;
+}
+
+/* The native edit-source pencil (`.embed-actions`) sits at the block's top
+   right corner — exactly where the toolbar lives. In hover mode it fades in
+   faster than the toolbar (0.07s vs 0.15s) and flashes before being covered;
+   in always-shown mode it is permanently hidden under the toolbar while
+   painting over its buttons on hover. Relocate it just below the toolbar
+   strip so it coexists with the toolbar in every mode instead of fighting
+   it for the same corner. */
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-lang-xmind-pal .embed-actions {
+	top: 45px;
+}
+
 .xmind-viewer-container {
 	width: 100%;
 	margin: 0.5em 0;
