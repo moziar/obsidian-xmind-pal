@@ -37,7 +37,7 @@ export class FullscreenThumbnailModal extends Modal {
 		const container = this.contentEl.createDiv({ cls: 'xmind-viewer-thumbnail xmind-fullscreen-canvas' });
 		const img = createThumbnailImg(this.entry.url, this.fileName, this.entry.width, this.entry.height);
 		container.appendChild(img);
-		this.detachPanZoom = attachPanZoom(container, img, { allowTouch: true });
+		this.detachPanZoom = attachPanZoom(container, img, { allowTouch: true, showZoomSlider: true });
 
 		// Size the image to "contain" (whole map visible) scaled by the
 		// sparse-map shrink. The modal is already in the DOM when onOpen

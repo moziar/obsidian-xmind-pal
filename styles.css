@@ -283,6 +283,33 @@
 	background-color: var(--background-secondary);
 }
 
+/* Zoom slider (fullscreen only): sits to the left of the reset button and
+   stays visible at all times, faded until hovered/keyboard-focused so it
+   doesn't compete with the map. The wrapper is positioning-only; the range
+   input keeps Obsidian's native `.slider` track/thumb/fill styling. */
+.xmind-viewer-zoom-control {
+	position: absolute;
+	right: 42px;
+	bottom: 8px;
+	display: flex;
+	align-items: center;
+	height: 26px;
+	opacity: 0.4;
+	transition: opacity 0.15s ease;
+	user-select: none;
+}
+
+.xmind-viewer-zoom-control:hover,
+.xmind-viewer-zoom-control:has(.xmind-viewer-zoom-slider:focus-visible) {
+	opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.xmind-viewer-zoom-control {
+		transition: none;
+	}
+}
+
 .xmind-viewer-thumbnail-img {
 	display: block;
 	width: auto;

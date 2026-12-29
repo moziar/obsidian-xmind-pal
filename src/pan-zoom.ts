@@ -1,9 +1,9 @@
 import { setIcon } from 'obsidian';
 import { t } from './i18n';
 
-/** Zoom limits relative to the fitted view: 0.3× (zoomed-out overview) to 8×. */
-const MIN_SCALE = 0.3;
-const MAX_SCALE = 8;
+/** Zoom limits relative to the fitted view: 0.5× (zoomed-out overview) to 2×. */
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 2;
 /** Wheel deltaY → zoom exponent. One notch (~100px deltaY) ≈ ×1.17. */
 const ZOOM_SPEED = 0.0015;
 /** Pointer movement (px) above which a press becomes a pan instead of a click. */
@@ -25,7 +25,7 @@ interface FitMeasure {
  * layer's transform so layout never reflows. Interactions:
  *   - left-drag or right-drag → pan (right-drag matches XMind's gesture;
  *     touch too when `allowTouch` is set)
- *   - Ctrl/Cmd + wheel → zoom anchored at the cursor (0.3×–8× of fit)
+ *   - Ctrl/Cmd + wheel → zoom anchored at the cursor (0.5×–2× of fit)
  *   - double-click (left or right button) → reset to the initial fit state
  *   - corner reset button → same, for discoverability
  *
@@ -45,7 +45,7 @@ interface FitMeasure {
 export function attachPanZoom(
 	container: HTMLElement,
 	img: HTMLImageElement,
-	options: { allowTouch?: boolean } = {}
+	options: { allowTouch?: boolean; showZoomSlider?: boolean } = {}
 ): () => void {
 	// Wrap the image in a transform layer. Flex centering reproduces the
 	// previous "centered in a white viewport" layout; the letterbox shows
@@ -62,11 +62,63 @@ export function attachPanZoom(
 	setIcon(resetBtn, 'maximize');
 	container.appendChild(resetBtn);
 
+	// Optional zoom indicator (fullscreen only): a slider whose midpoint is
+	// the default fit (scale 1). The lower half spans MIN_SCALE→1 and the
+	// upper half 1→MAX_SCALE, log-scaled within each half so equal slider
+	// travel gives equal zoom ratios. The wrapper is positioning-only; the
+	// range input keeps Obsidian's native `.slider` styling (track + accent
+	// fill).
+	const zoomControl = options.showZoomSlider ? createDiv('xmind-viewer-zoom-control') : null;
+	const slider = zoomControl
+		? zoomControl.createEl('input', {
+			cls: 'xmind-viewer-zoom-slider slider',
+			type: 'range',
+			attr: {
+				min: '0',
+				max: '1',
+				step: '0.001',
+				'aria-label': t('ui.zoomLevel'),
+				title: t('ui.zoomLevel'),
+			},
+		})
+		: null;
+	if (zoomControl) container.appendChild(zoomControl);
+
+	const scaleToSlider = (s: number): number => {
+		if (s <= 1) return 0.5 * (1 - Math.log(s) / Math.log(MIN_SCALE));
+		return 0.5 * (1 + Math.log(s) / Math.log(MAX_SCALE));
+	};
+	const sliderToScale = (p: number): number => {
+		if (p <= 0.5) return Math.exp(Math.log(MIN_SCALE) * (1 - 2 * p));
+		return Math.exp(Math.log(MAX_SCALE) * (2 * p - 1));
+	};
+
+	const setSliderPos = (p: number): void => {
+		if (!slider) return;
+		slider.value = String(p);
+		// Drives Obsidian's native .slider accent fill up to the thumb.
+		slider.style.setProperty('--slider-fill-ratio', String(p));
+	};
+
 	let scale = 1;
 	let tx = 0;
 	let ty = 0;
 	// Cached from the latest gesture; null until the image has laid out.
 	let fit: FitMeasure | null = null;
+	// Slider rAF handle while mirroring the reset transition.
+	let sliderAnim: number | null = null;
+
+	// Initialize the native .slider fill (its --slider-fill-ratio defaults to 0,
+	// which would leave the accent fill stuck at the left edge until the first
+	// gesture updates it).
+	setSliderPos(scaleToSlider(scale));
+
+	const cancelSliderAnim = (): void => {
+		if (sliderAnim !== null) {
+			cancelAnimationFrame(sliderAnim);
+			sliderAnim = null;
+		}
+	};
 
 	const apply = (): void => {
 		layer.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
@@ -77,6 +129,30 @@ export function attachPanZoom(
 		if (fit && img.naturalWidth > 0) {
 			img.toggleClass('xmind-viewer-thumbnail-pixelated', scale * fit.w >= img.naturalWidth);
 		}
+		if (slider && sliderAnim === null) {
+			setSliderPos(scaleToSlider(scale));
+		}
+	};
+
+	// Mirror the reset's 250ms ease-out on the slider thumb so it glides back
+	// to the midpoint instead of snapping while the canvas animates.
+	const animateSlider = (from: number, to: number): void => {
+		if (!slider) return;
+		cancelSliderAnim();
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || from === to) {
+			setSliderPos(to);
+			return;
+		}
+		const start = performance.now();
+		const duration = 250;
+		setSliderPos(from);
+		const step = (now: number): void => {
+			const p = Math.min(1, (now - start) / duration);
+			const eased = 1 - Math.pow(1 - p, 3);
+			setSliderPos(from + (to - from) * eased);
+			sliderAnim = p < 1 ? requestAnimationFrame(step) : null;
+		};
+		sliderAnim = requestAnimationFrame(step);
 	};
 
 	const measureFit = (): FitMeasure | null => {
@@ -109,6 +185,8 @@ export function attachPanZoom(
 	};
 
 	const reset = (): void => {
+		const fromSlider = slider ? scaleToSlider(scale) : null;
+		const toSlider = scaleToSlider(1);
 		scale = 1;
 		tx = 0;
 		ty = 0;
@@ -117,7 +195,9 @@ export function attachPanZoom(
 		// takeOverFromAnimation), so drag/wheel keep their direct,
 		// per-event transforms.
 		container.addClass('is-resetting');
+		cancelSliderAnim();
 		apply();
+		if (slider && fromSlider !== null) animateSlider(fromSlider, toSlider);
 	};
 
 	// Snap the logical state to wherever the reset animation currently
@@ -137,6 +217,7 @@ export function attachPanZoom(
 			ty = m.f;
 		}
 		container.removeClass('is-resetting');
+		cancelSliderAnim();
 		// Write the snapped state back immediately: removing the transition
 		// class makes the computed transform snap to the (stale) inline
 		// style on the next frame, which would visually jump. Applying in
@@ -146,10 +227,12 @@ export function attachPanZoom(
 
 	// Block clicks within the canvas so panning never mis-triggers
 	// Obsidian's built-in image Lightbox (it opens on single clicks of any
-	// reading-view <img>). The reset button is exempt — a stopPropagation
-	// here would prevent its own listener from ever running.
+	// reading-view <img>). The reset button and zoom slider are exempt — a
+	// stopPropagation here would prevent their own listeners from running.
 	const onClick = (e: MouseEvent): void => {
-		if (resetBtn.contains(e.target as Node)) return;
+		const target = e.target as Node;
+		if (resetBtn.contains(target)) return;
+		if (zoomControl?.contains(target)) return;
 		e.stopPropagation();
 	};
 
@@ -262,6 +345,21 @@ export function attachPanZoom(
 		reset();
 	};
 
+	// Dragging the slider zooms around the canvas center, matching the
+	// wheel zoom's clamping limits.
+	const onSliderInput = (): void => {
+		if (!slider) return;
+		takeOverFromAnimation();
+		const rect = container.getBoundingClientRect();
+		zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, sliderToScale(parseFloat(slider.value)));
+	};
+
+	// Slider interactions must not reach the canvas's pan/click/double-click
+	// handlers.
+	const stopCanvasEvents = (e: Event): void => {
+		e.stopPropagation();
+	};
+
 	const onDragStart = (e: Event): void => {
 		// Native image dragging would fight with drag-to-pan.
 		e.preventDefault();
@@ -287,6 +385,14 @@ export function attachPanZoom(
 	img.addEventListener('dragstart', onDragStart, { signal });
 	layer.addEventListener('transitionend', onTransitionEnd, { signal });
 	resetBtn.addEventListener('click', onResetClick, { signal });
+	if (zoomControl) {
+		zoomControl.addEventListener('input', onSliderInput, { signal });
+		zoomControl.addEventListener('pointerdown', stopCanvasEvents, { signal });
+		zoomControl.addEventListener('dblclick', stopCanvasEvents, { signal });
+	}
 
-	return () => controller.abort();
+	return () => {
+		cancelSliderAnim();
+		controller.abort();
+	};
 }

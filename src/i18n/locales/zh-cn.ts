@@ -57,5 +57,6 @@ export default {
 	'ui.refreshThumbnail': '刷新缩略图',
 	'ui.loadingMindMap': '正在加载思维导图...',
 	'ui.resetView': '复位视图',
+	'ui.zoomLevel': '缩放比例',
 	'ui.fullscreen': '全屏查看',
 };
