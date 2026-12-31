@@ -225,8 +225,8 @@
 }
 
 .xmind-viewer-thumbnail.is-panning,
-.xmind-viewer-thumbnail.is-panning * {
-	cursor: grabbing !important;
+.xmind-viewer-thumbnail.is-panning.is-panning * {
+	cursor: grabbing;
 }
 
 .xmind-viewer-pan-layer {
