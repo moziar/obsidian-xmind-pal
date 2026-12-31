@@ -150,9 +150,9 @@ export function attachPanZoom(
 			const p = Math.min(1, (now - start) / duration);
 			const eased = 1 - Math.pow(1 - p, 3);
 			setSliderPos(from + (to - from) * eased);
-			sliderAnim = p < 1 ? requestAnimationFrame(step) : null;
+			sliderAnim = p < 1 ? window.requestAnimationFrame(step) : null;
 		};
-		sliderAnim = requestAnimationFrame(step);
+		sliderAnim = window.requestAnimationFrame(step);
 	};
 
 	const measureFit = (): FitMeasure | null => {

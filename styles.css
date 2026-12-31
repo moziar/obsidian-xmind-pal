@@ -225,8 +225,8 @@
 }
 
 .xmind-viewer-thumbnail.is-panning,
-.xmind-viewer-thumbnail.is-panning * {
-	cursor: grabbing !important;
+.xmind-viewer-thumbnail.is-panning.is-panning * {
+	cursor: grabbing;
 }
 
 .xmind-viewer-pan-layer {
@@ -300,7 +300,7 @@
 }
 
 .xmind-viewer-zoom-control:hover,
-.xmind-viewer-zoom-control:has(.xmind-viewer-zoom-slider:focus-visible) {
+.xmind-viewer-zoom-control:focus-within {
 	opacity: 1;
 }
 
