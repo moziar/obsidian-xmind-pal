@@ -224,7 +224,7 @@ export default class XMindViewerPlugin extends Plugin {
 		if (this.preloadIframe) return;
 		const domain = this.settings.region === 'cn' ? 'https://www.xmind.cn' : 'https://www.xmind.app';
 		const iframe = createEl('iframe');
-		iframe.setCssProps({ display: 'none' });
+		iframe.addClass('xmind-viewer-preload-iframe');
 		iframe.setAttribute('aria-hidden', 'true');
 		iframe.setAttribute('tabindex', '-1');
 		iframe.src = `${domain}/embed-viewer`;

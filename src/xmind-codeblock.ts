@@ -74,7 +74,7 @@ export async function processXMindBlock(
 	const content = sourceLines.join('\n').trim();
 
 	// Determine the file link source
-	let fileLink: string | null = null;
+	let fileLink: string | null;
 
 	if (content === '') {
 		// Empty → use default property from settings

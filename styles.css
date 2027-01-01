@@ -361,3 +361,8 @@
 .xmind-viewer-thumbnail-pixelated {
 	image-rendering: pixelated;
 }
+
+/* Hidden iframe that preloads the XMind embed-viewer resources */
+.xmind-viewer-preload-iframe {
+	display: none;
+}
