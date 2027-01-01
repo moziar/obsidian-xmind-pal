@@ -9,10 +9,10 @@ const COMMENT_PREFIX = 'xmind-pal';
  * Register a markdown post-processor that turns `%%xmind-pal%%` comment
  * directives into live mind-map previews in Reading Mode.
  *
- * In Reading Mode, Obsidian strips `%%comment%%` from the rendered DOM,
- * leaving behind empty `<p>` elements. This processor reads the raw markdown
- * for the *current section* via `ctx.getSectionInfo()` to find directives,
- * then replaces the corresponding empty paragraphs with viewer containers.
+ * In Reading Mode, Obsidian strips `%%comment%%` from the rendered DOM.
+ * This processor reads the raw markdown for the *current section* via
+ * `ctx.getSectionInfo()` to find directives, then anchors viewer containers
+ * at the position each comment collapsed to (see "Anchoring" below).
  *
  * In Live Preview the comment stays hidden (Obsidian's native behavior),
  * which is the desired effect — it keeps long-form writing uncluttered.
@@ -29,6 +29,15 @@ const COMMENT_PREFIX = 'xmind-pal';
  *   %%xmind-pal ![[file.xmind]]%%        → embed link
  *   %%xmind-pal [[file.xmind]]%%         → wikilink
  *   %%xmind-pal file: path.xmind%%       → direct file path
+ *
+ * Anchoring: Obsidian strips comments from the Reading Mode DOM, so the
+ * viewer is placed by locating what the comment *became*:
+ *   - standalone comment            → empty <p>, replaced by the viewer
+ *   - comment inline with text      → non-empty <p>, viewer appended after
+ *     the text (the comment's exact position is unrecoverable — Obsidian
+ *     erases it without leaving any DOM trace)
+ *   - hard-wrapped multi-line %%…%% → section renders as an empty wrapper
+ *     element with no children; the viewer is appended into it
  */
 export function registerXMindComment(plugin: XMindViewerPlugin): void {
 	plugin.registerMarkdownPostProcessor((el, ctx) => {
@@ -51,25 +60,49 @@ export function registerXMindComment(plugin: XMindViewerPlugin): void {
 		const directives = findDirectives(sectionText);
 		if (directives.length === 0) return;
 
-		// Find empty paragraphs that correspond to stripped comments.
-		// Obsidian removes `%%...%%` from the DOM but leaves an empty `<p>`.
+		// Build anchors in document order, paired with directives by index.
+		// A paragraph can only anchor one directive, so a paragraph already
+		// carrying a viewer (dataset marker) is excluded — this also guards
+		// against duplicate appends if the processor runs twice on the same
+		// DOM (e.g. re-render without replacement).
 		const paragraphs = el.tagName === 'P'
 			? [el]
 			: Array.from(el.querySelectorAll('p'));
-		const emptyParagraphs = paragraphs.filter(p => !p.textContent?.trim());
+		const anchors: { target: HTMLElement; mode: 'replace' | 'append' }[] = [];
+		for (const p of paragraphs) {
+			if (!p.textContent?.trim()) {
+				// Standalone comment: Obsidian left an empty <p> — replace it.
+				anchors.push({ target: p, mode: 'replace' });
+			} else if (!p.dataset.xmindPalComment) {
+				// Inline comment within text: no DOM trace remains — append
+				// the viewer at the end of the paragraph.
+				anchors.push({ target: p, mode: 'append' });
+			}
+		}
+		// Hard-wrapped multi-line %%…%% renders an empty section wrapper with
+		// no children at all; anchor the viewer into the wrapper itself.
+		if (anchors.length === 0 && paragraphs.length === 0
+				&& el.tagName !== 'P' && !el.dataset.xmindPalComment) {
+			anchors.push({ target: el, mode: 'append' });
+		}
 
-		// Replace empty paragraphs with viewers, in order of appearance.
-		// Rendering is deferred to `MarkdownRenderChild.onload()` so that
-		// Obsidian's lifecycle manages re-rendering when the section is
-		// detached and re-attached by the virtual scroller.
-		const count = Math.min(directives.length, emptyParagraphs.length);
+		// Replace empty paragraphs / append into text paragraphs, in order of
+		// appearance. Rendering is deferred to `MarkdownRenderChild.onload()`
+		// so that Obsidian's lifecycle manages re-rendering when the section
+		// is detached and re-attached by the virtual scroller.
+		const count = Math.min(directives.length, anchors.length);
 		for (let i = 0; i < count; i++) {
-			const p = emptyParagraphs[i];
+			const anchor = anchors[i];
 			const content = directives[i];
 
 			const container = createDiv();
 			container.className = 'xmind-viewer-container';
-			p.replaceWith(container);
+			if (anchor.mode === 'replace') {
+				anchor.target.replaceWith(container);
+			} else {
+				anchor.target.appendChild(container);
+				anchor.target.dataset.xmindPalComment = 'true';
+			}
 
 			const child = new MarkdownRenderChild(container);
 			let cleanup: (() => void) | undefined;
