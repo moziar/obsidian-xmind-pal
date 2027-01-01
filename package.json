@@ -24,10 +24,10 @@
 	},
 	"devDependencies": {
 		"@types/node": "^16.11.6",
-		"@typescript-eslint/parser": "^8.65.0",
+		"@typescript-eslint/parser": "^8.79.0",
 		"esbuild": "0.17.3",
-		"eslint": "^9.39.5",
-		"eslint-plugin-obsidianmd": "^0.4.1",
+		"eslint": "^10.17.0",
+		"eslint-plugin-obsidianmd": "^0.6.0",
 		"obsidian": "latest",
 		"tslib": "2.4.0",
 		"typescript": "^5.0.0"
