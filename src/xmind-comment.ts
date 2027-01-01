@@ -14,6 +14,9 @@ const COMMENT_PREFIX = 'xmind-pal';
  * for the *current section* via `ctx.getSectionInfo()` to find directives,
  * then replaces the corresponding empty paragraphs with viewer containers.
  *
+ * A hard-wrapped multi-line %%…%% directive renders as an empty wrapper
+ * element with no children; the viewer is anchored into the wrapper itself.
+ *
  * In Live Preview the comment stays hidden (Obsidian's native behavior),
  * which is the desired effect — it keeps long-form writing uncluttered.
  *
@@ -58,18 +61,33 @@ export function registerXMindComment(plugin: XMindViewerPlugin): void {
 			: Array.from(el.querySelectorAll('p'));
 		const emptyParagraphs = paragraphs.filter(p => !p.textContent?.trim());
 
+		// Hard-wrapped multi-line %%…%% directives render an empty section
+		// wrapper with no children at all, so there is no <p> to anchor on;
+		// anchor the viewer into the wrapper itself. The dataset marker
+		// guards against a duplicate append if the processor runs twice on
+		// the same DOM.
+		const emptyWrapper = emptyParagraphs.length === 0
+			&& paragraphs.length === 0
+			&& el.tagName !== 'P'
+			&& !el.dataset.xmindPalComment;
+
 		// Replace empty paragraphs with viewers, in order of appearance.
 		// Rendering is deferred to `MarkdownRenderChild.onload()` so that
 		// Obsidian's lifecycle manages re-rendering when the section is
 		// detached and re-attached by the virtual scroller.
-		const count = Math.min(directives.length, emptyParagraphs.length);
+		const count = emptyWrapper ? 1 : Math.min(directives.length, emptyParagraphs.length);
 		for (let i = 0; i < count; i++) {
-			const p = emptyParagraphs[i];
+			const p = emptyWrapper ? el : emptyParagraphs[i];
 			const content = directives[i];
 
 			const container = createDiv();
 			container.className = 'xmind-viewer-container';
-			p.replaceWith(container);
+			if (emptyWrapper) {
+				el.appendChild(container);
+				el.dataset.xmindPalComment = 'true';
+			} else {
+				p.replaceWith(container);
+			}
 
 			const child = new MarkdownRenderChild(container);
 			let cleanup: (() => void) | undefined;
